@@ -68,6 +68,7 @@ final class PagesTest extends TestCase
     {
         $strange = [
             'another page after an empty one' => [new FakeHttp(self::page([], true)), 1],
+            'another page after an empty one that came later' => [new FakeHttp(self::page(['a'], true), self::page([], true)), 2],
             'the same page again' => [new FakeHttp(self::page(['a'], true)), 2],
             'items with no id' => [new FakeHttp(FakeHttp::answer(200, ['data' => [['name' => 'x']], 'has_more' => true])), 1],
         ];

@@ -125,15 +125,6 @@ final class ErrorsTest extends TestCase
         self::assertSame('The API could not be reached, or stopped answering: No such key: [redacted].', $lost->getMessage());
     }
 
-    public function test_a_key_cut_in_two_by_the_length_of_a_reason_does_not_show(): void
-    {
-        $exception = self::thrownBy(fn () => $this->clientWith(new FakeHttp(new NoAnswer(str_repeat('é', 145).' '.self::KEY.' '.str_repeat('é', 200))))->emails->get(self::ID));
-
-        self::assertStringNotContainsString('oink_live', $exception->getMessage());
-        self::assertSame(1, preg_match('//u', $exception->getMessage()));
-        self::assertLessThan(400, strlen($exception->getMessage()));
-    }
-
     /**
      * @return iterable<string, array{string}>
      */

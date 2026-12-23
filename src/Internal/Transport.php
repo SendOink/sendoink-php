@@ -249,7 +249,7 @@ final class Transport
      */
     private function reasonOf(#[\SensitiveParameter] NoAnswer $why): string
     {
-        $reason = rtrim(self::cut($this->redacted($why->getMessage()), 300), '.');
+        $reason = rtrim($this->redacted($why->getMessage()), '.');
 
         return $reason === '' ? 'no reason given' : $reason;
     }
@@ -269,14 +269,6 @@ final class Transport
         assert(is_string($key));
 
         return $key;
-    }
-
-    /**
-     * The first bytes of a text, and never half of a character at its end.
-     */
-    private static function cut(string $text, int $bytes): string
-    {
-        return strlen($text) <= $bytes ? $text : (string) preg_replace('/[\xc0-\xff][\x80-\xbf]*\z/', '', substr($text, 0, $bytes));
     }
 
     /**
