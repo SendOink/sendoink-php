@@ -35,7 +35,7 @@ final class Attachment
             throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "The file to attach cannot be read: {$path}");
         }
 
-        return self::fromBytes($bytes, $filename ?? self::nameOf($path), $contentType, $contentId);
+        return self::fromBytes($bytes, $filename ?? basename($path), $contentType, $contentId);
     }
 
     /**
@@ -53,13 +53,5 @@ final class Attachment
             ...($contentType === null ? [] : ['content_type' => $contentType]),
             ...($contentId === null ? [] : ['content_id' => $contentId]),
         ];
-    }
-
-    /**
-     * The end of a path. PHP's basename() goes by the server's locale, and may leave letters out.
-     */
-    private static function nameOf(string $path): string
-    {
-        return (string) preg_replace(DIRECTORY_SEPARATOR === '\\' ? '~\A.*[/\\\\]~s' : '~\A.*/~s', '', $path);
     }
 }

@@ -73,6 +73,16 @@ final class AttachmentTest extends TestCase
         }
     }
 
+    /**
+     * What the API says of it is the API's to say: only a file that cannot be read is refused here.
+     */
+    public function test_a_file_with_nothing_in_it_can_be_read(): void
+    {
+        touch("{$this->folder}/today.csv");
+
+        self::assertSame(['filename' => 'today.csv', 'content' => ''], Attachment::fromFile("{$this->folder}/today.csv"));
+    }
+
     public function test_what_cannot_be_read_is_an_exception_and_not_an_empty_file(): void
     {
         foreach (["{$this->folder}/not-there.pdf", $this->folder, '', 'https://acme.com/invoice.pdf', "a\0b"] as $path) {

@@ -111,6 +111,17 @@ final class PagesTest extends TestCase
         self::assertSame(['/suppressions?after=z&origin=complaint', '/suppressions?after=a&origin=complaint'], self::paths($http));
     }
 
+    public function test_a_page_is_asked_for_by_what_comes_after_it_too(): void
+    {
+        $http = new FakeHttp(self::page([], false));
+        $client = $this->clientWith($http);
+        $client->apiKeys->list(before: 'b');
+        $client->suppressions->list(before: 'b');
+        $client->templates->list(before: 'b');
+
+        self::assertSame(['/api-keys?before=b', '/suppressions?before=b', '/templates?before=b'], self::paths($http));
+    }
+
     public function test_the_parameters_are_encoded_whatever_the_servers_settings(): void
     {
         $before = ini_set('arg_separator.output', '&amp;');

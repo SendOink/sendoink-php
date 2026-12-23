@@ -57,6 +57,33 @@ final class CurlClientTest extends TestCase
         }
     }
 
+    /**
+     * With one setting missing, a request could go to a proxy, or with the headers of another: none goes.
+     */
+    public function test_a_request_curl_cannot_be_set_up_for_does_not_leave(): void
+    {
+        // cURL takes no text of more than 8 MB for a setting.
+        $address = $this->api()->plays(self::LIST).'/'.str_repeat('a', 8_000_001);
+
+        try {
+            (new CurlClient)->send(new Request('GET', $address, [], null, 2, true));
+            self::fail('It left.');
+        } catch (NoAnswer $why) {
+            self::assertSame('this cURL does not take the settings the library needs', $why->getMessage());
+            self::assertTrue($why->neverLeft);
+        }
+
+        self::assertSame([], $this->api()->seen());
+    }
+
+    public function test_a_connection_is_not_shared_by_a_copy_of_its_client(): void
+    {
+        $this->expectException(\Error::class);
+        $this->expectExceptionMessage('__clone');
+
+        clone (new CurlClient);
+    }
+
     public function test_one_connection_serves_every_call_that_is_harmless_to_repeat(): void
     {
         $client = $this->clientOf(self::LIST);
