@@ -1,0 +1,40 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    # PHP's official images, with the PHP and the cURL that most servers run.
+    container: php:${{ matrix.php }}-cli
+    env:
+      COMPOSER_VERSION: 2.11.4
+      COMPOSER_SHA256: 564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
+    steps:
+      - name: Install Git and what the tests of forks and signals need
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends git unzip
+          docker-php-ext-install pcntl
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Composer
+        run: |
+          curl --fail --silent --show-error --location --output /usr/local/bin/composer "https://getcomposer.org/download/$COMPOSER_VERSION/composer.phar"
+          echo "$COMPOSER_SHA256  /usr/local/bin/composer" | sha256sum --check
+          chmod +x /usr/local/bin/composer
+      - run: composer install --no-interaction --no-progress --no-plugins --no-scripts
+      - run: composer types
+      - run: composer test
