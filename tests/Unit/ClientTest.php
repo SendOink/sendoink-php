@@ -75,7 +75,7 @@ final class ClientTest extends TestCase
             $exception = self::thrownBy(fn () => new SendOink($key));
 
             self::assertSame(ErrorCode::INVALID_CONFIGURATION, $exception->errorCode);
-            self::assertSame('The API key has a character no key has. Copy it again: it starts with oink_live_.', $exception->getMessage());
+            self::assertSame('The API key has a character no key has. Copy it again: it starts with oink_.', $exception->getMessage());
         }
     }
 

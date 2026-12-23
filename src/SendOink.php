@@ -127,7 +127,7 @@ final class SendOink
 
         // With a line break in it, it would write headers of its own.
         if (preg_match('/\A[\x21-\x7e]+\z/', $key) !== 1) {
-            throw self::misconfigured('The API key has a character no key has. Copy it again: it starts with oink_live_.');
+            throw self::misconfigured('The API key has a character no key has. Copy it again: it starts with oink_.');
         }
 
         return $key;
