@@ -9,7 +9,7 @@
  *     POST /_/play/<play>   the answers, in order: the last one answers whatever comes after
  *     GET  /_/seen/<play>   the requests, in order
  *
- *     php server.php [a file with a certificate and its key, to speak TLS]
+ *     php server.php [a file with a certificate and its key, to speak TLS] [old, for TLS 1.1 alone]
  */
 
 declare(strict_types=1);
@@ -17,7 +17,9 @@ declare(strict_types=1);
 const LONGEST_BODY_KEPT = 1_000_000;
 
 $tls = $argv[1] ?? null;
-$context = stream_context_create($tls === null ? [] : ['ssl' => ['local_cert' => $tls, 'verify_peer' => false]]);
+$isOld = isset($argv[2]);
+$versions = $isOld ? STREAM_CRYPTO_METHOD_TLSv1_1_SERVER : STREAM_CRYPTO_METHOD_TLS_SERVER;
+$context = stream_context_create($tls === null ? [] : ['ssl' => ['local_cert' => $tls, 'verify_peer' => false] + ($isOld ? ['ciphers' => 'ALL:@SECLEVEL=0'] : [])]);
 $listener = stream_socket_server('tcp://127.0.0.1:0', $code, $reason, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 
 if ($listener === false) {
@@ -155,7 +157,7 @@ while (time() - $lastSign < 120) {
             }
 
             // Whoever does not trust the certificate leaves here.
-            if ($tls !== null && @stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_SERVER) !== true) {
+            if ($tls !== null && @stream_socket_enable_crypto($socket, true, $versions) !== true) {
                 fclose($socket);
 
                 continue;

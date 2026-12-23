@@ -25,10 +25,13 @@ final class FakeApi
         return self::$shared ??= new self;
     }
 
-    public function __construct(?string $certificate = null)
+    /**
+     * @param  bool  $isOld  Whether it speaks TLS 1.1 and nothing newer.
+     */
+    public function __construct(?string $certificate = null, private readonly bool $isOld = false)
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__.'/server.php', ...($certificate === null ? [] : [$certificate])],
+            [PHP_BINARY, __DIR__.'/server.php', ...($certificate === null ? [] : [$certificate]), ...($isOld ? ['old'] : [])],
             [1 => ['pipe', 'w'], 2 => STDERR],
             $pipes,
         );
@@ -93,7 +96,7 @@ final class FakeApi
     {
         $answer = file_get_contents($this->address().$path, context: stream_context_create([
             'http' => ['method' => $method, 'content' => $body, 'header' => "Content-Type: application/json\r\nConnection: close", 'timeout' => 10],
-            'ssl' => ['verify_peer' => false, 'verify_peer_name' => false],
+            'ssl' => ['verify_peer' => false, 'verify_peer_name' => false] + ($this->isOld ? ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT, 'ciphers' => 'ALL:@SECLEVEL=0'] : []),
         ]));
 
         return $answer === false ? throw new \RuntimeException('The server of the tests does not answer.') : $answer;

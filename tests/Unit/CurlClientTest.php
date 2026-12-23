@@ -253,6 +253,52 @@ final class CurlClientTest extends TestCase
     }
 
     /**
+     * cURL before 8.16 takes whatever OpenSSL takes, and there are computers set up to take all of it.
+     */
+    #[RequiresPhpExtension('openssl')]
+    public function test_an_old_tls_is_refused_where_the_computer_would_take_it(): void
+    {
+        $folder = sys_get_temp_dir().'/sendoink-tests-'.bin2hex(random_bytes(6));
+        mkdir($folder);
+        $before = getenv('OPENSSL_CONF');
+
+        try {
+            $certificate = Certificate::make($folder, 'localhost');
+            $api = new FakeApi($certificate, isOld: true);
+            $address = str_replace('127.0.0.1', 'localhost', $api->plays(self::ACCEPTED));
+
+            file_put_contents("{$folder}/lax.cnf", "openssl_conf = o\n[o]\nssl_conf = s\n[s]\nsystem_default = d\n[d]\nMinProtocol = TLSv1\nCipherString = ALL:@SECLEVEL=0\n");
+            putenv("OPENSSL_CONF={$folder}/lax.cnf");
+
+            [$bare, $library] = explode("\n", self::inAnotherProcess(['openssl.cafile' => $certificate], <<<'PHP'
+                $handle = curl_init($argv[1]);
+                curl_setopt($handle, CURLOPT_RETURNTRANSFER, true);
+                echo json_encode(is_string(curl_exec($handle))), "\n";
+
+                try {
+                    echo (new SendOink\SendOink('oink_live_x', $argv[1], timeout: 10, maxRetries: 0))->emails->cancel('x')['id'];
+                } catch (SendOink\Exceptions\SendOinkException $e) {
+                    echo $e->errorCode, ' ', json_encode($e->outcomeUnknown);
+                }
+                PHP, $address));
+
+            self::assertSame('connection_failed false', $library);
+
+            ['version' => $version, 'ssl_version' => $tls] = (array) curl_version();
+
+            if (version_compare($version, '8.16.0', '<') && str_starts_with($tls, 'OpenSSL/')) {
+                // The server is there, and answers whoever does not say how old is too old.
+                self::assertSame('true', $bare);
+            }
+        } finally {
+            putenv($before === false ? 'OPENSSL_CONF' : "OPENSSL_CONF={$before}");
+            unset($api);
+            array_map(unlink(...), glob($folder.'/*') ?: []);
+            rmdir($folder);
+        }
+    }
+
+    /**
      * PHP's own limit, which a web server has at 128 MB, and an email as large as the API takes: 25 MB of files.
      */
     public function test_a_large_attachment_fits_in_the_memory_of_a_web_request(): void
