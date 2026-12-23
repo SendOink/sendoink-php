@@ -137,6 +137,26 @@ final class ClientTest extends TestCase
         }
     }
 
+    public function test_the_first_and_the_last_of_what_is_in_reason_are_taken(): void
+    {
+        foreach ([[0.001, 0], [600.0, 10]] as [$timeout, $maxRetries]) {
+            $http = new FakeHttp(FakeHttp::answer(200, ['id' => 'x']));
+            $client = new SendOink(self::KEY, timeout: $timeout, maxRetries: $maxRetries, httpClient: $http);
+            $client->emails->get(self::ID);
+            $client->with(timeout: $timeout, maxRetries: $maxRetries)->emails->get(self::ID);
+
+            self::assertSame([$timeout, $timeout], array_map(static fn ($request): float => $request->timeout, $http->requests));
+        }
+    }
+
+    public function test_with_nothing_said_a_call_is_tried_three_times(): void
+    {
+        $http = new FakeHttp(FakeHttp::refusal(503, 'service_unavailable'));
+        self::thrownBy(fn () => (new SendOink(self::KEY, httpClient: $http))->emails->get(self::ID));
+
+        self::assertCount(3, $http->requests);
+    }
+
     public function test_a_client_with_other_settings_leaves_the_first_as_it_was(): void
     {
         $http = new FakeHttp(FakeHttp::refusal(503, 'service_unavailable'));
