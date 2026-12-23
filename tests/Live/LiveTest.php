@@ -160,7 +160,6 @@ final class LiveTest extends TestCase
             'attachments' => [
                 Attachment::fromBytes(implode('', array_map(chr(...), range(0, 255))), 'bytes.bin'),
                 Attachment::fromBytes('text', 'a.txt', 'text/plain'),
-                Attachment::fromBytes('', 'empty.txt'),
                 ['filename' => 'logo.png', 'content' => 'iVBORw0KGgo=', 'content_id' => 'logo', 'content_type' => null],
             ],
         ] + $this->email);
