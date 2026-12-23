@@ -90,6 +90,8 @@ final class CurlClient implements HttpClient
             CURLOPT_CUSTOMREQUEST => $request->method,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
+            // Its newer twin, CURLOPT_PROTOCOLS_STR, is not in PHP 8.2.
+            CURLOPT_PROTOCOLS => $isHttps ? CURLPROTO_HTTPS : CURLPROTO_HTTP,
             // The version the tests speak. With one request at a time, HTTP/2 has nothing to add.
             CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
             CURLOPT_SSL_VERIFYPEER => true,
@@ -114,13 +116,6 @@ final class CurlClient implements HttpClient
                 return strlen($line);
             },
         ];
-
-        // PHP 8.2 may not have the newer name.
-        if (defined('CURLOPT_PROTOCOLS_STR')) {
-            $options[(int) constant('CURLOPT_PROTOCOLS_STR')] = $isHttps ? 'https' : 'http';
-        } else {
-            $options[CURLOPT_PROTOCOLS] = $isHttps ? CURLPROTO_HTTPS : CURLPROTO_HTTP;
-        }
 
         if (! $isHttps) {
             // An address of this computer: a proxy named in the environment would read the key, which HTTP does not hide.
