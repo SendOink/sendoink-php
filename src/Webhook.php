@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SendOink;
+
+use SendOink\Exceptions\InvalidCallException;
+use SendOink\Exceptions\WebhookException;
+
+/**
+ * Checks what SendOink posts to your endpoints.
+ *
+ * @phpstan-import-type DomainWithRecords from \SendOink\Resources\Domains
+ * @phpstan-import-type ReceivedAttachment from \SendOink\Resources\InboxMessages
+ * @phpstan-import-type Suppression from \SendOink\Resources\Suppressions
+ *
+ * @phpstan-type FailureReason 'domain_not_verified'|'rejected'|'too_many_attempts'|'provider_unavailable'|'team_paused'|'api_key_revoked'|'team_closed'|'inbox_deleted'
+ * @phpstan-type SentEmailEvent array{id: string, type: 'email.sent'|'email.delivered'|'email.delivery_delayed'|'email.complained', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, recipients?: list<string>}}
+ * @phpstan-type ScheduledEvent array{id: string, type: 'email.scheduled', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, scheduled_at: string}}
+ * @phpstan-type BouncedEvent array{id: string, type: 'email.bounced', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, recipients?: list<string>, bounce: array{type: ?string, subType: ?string, message: ?string}}}
+ * @phpstan-type FailedEvent array{id: string, type: 'email.failed', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, recipients?: list<string>, failed: array{reason: FailureReason}}}
+ * @phpstan-type SuppressedEvent array{id: string, type: 'email.suppressed', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, recipients?: list<string>, suppressed: array{type: string, message: string}}}
+ * @phpstan-type OpenedEvent array{id: string, type: 'email.opened', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, recipients?: list<string>, open: array{timestamp: string, userAgent: ?string}}}
+ * @phpstan-type ClickedEvent array{id: string, type: 'email.clicked', created_at: string, data: array{email_id: string, created_at: string, from: string, to: list<string>, subject: string, tags: array<string, string>, template_id?: string, recipients?: list<string>, click: array{link: ?string, timestamp: string, userAgent: ?string}}}
+ * @phpstan-type ReceivedEvent array{id: string, type: 'email.received', created_at: string, data: array{email_id: string, inbox_id: string, created_at: string, from: ?string, to: list<string>, cc: list<string>, subject: ?string, message_id: ?string, is_spam: bool, is_sender_verified: bool, attachments: list<ReceivedAttachment>}}
+ * @phpstan-type DomainEvent array{id: string, type: 'domain.created'|'domain.updated'|'domain.deleted', created_at: string, data: DomainWithRecords}
+ * @phpstan-type SuppressionEvent array{id: string, type: 'suppression.added'|'suppression.removed', created_at: string, data: Suppression}
+ * @phpstan-type WebhookEvent SentEmailEvent|ScheduledEvent|BouncedEvent|FailedEvent|SuppressedEvent|OpenedEvent|ClickedEvent|ReceivedEvent|DomainEvent|SuppressionEvent
+ */
+final class Webhook
+{
+    /** How far from now, in seconds, the time of a request may be. Past it, it may be an old one sent again. */
+    private const TOLERANCE = 5 * 60;
+
+    /** What the Standard Webhooks specification has as the shortest key. SendOink's have 32 bytes. */
+    private const SHORTEST_KEY = 24;
+
+    /**
+     * Checks that a request came from SendOink, and gives the event in it.
+     *
+     * `id` is the same each time an event is sent, which may be more than once: keep the ids of those you have handled.
+     *
+     * @param  string  $payload  The body exactly as it arrived, as `file_get_contents('php://input')` or Laravel's
+     *                           `$request->getContent()` give it. Decoded and encoded again, its bytes are others.
+     * @param  iterable<array-key, mixed>  $headers  By their names, a text or a list of them each: `getallheaders()`, Laravel's and
+     *                                               Symfony's `$request->headers`, or `getHeaders()` of a PSR-7 request.
+     * @param  string  $secret  The endpoint's `signing_secret`.
+     * @return WebhookEvent
+     *
+     * @throws WebhookException when the request is not a webhook of SendOink's, or is an old one.
+     * @throws InvalidCallException when the secret is not one, which is a mistake of this server.
+     */
+    public static function verify(#[\SensitiveParameter] string $payload, iterable $headers, #[\SensitiveParameter] string $secret): array
+    {
+        $key = self::keyOf($secret);
+        [$id, $timestamp, $signatures] = self::signedHeaders($headers);
+
+        if (preg_match('/\A\d{1,12}\z/', $timestamp) !== 1 || abs(time() - (int) $timestamp) > self::TOLERANCE) {
+            throw new WebhookException(ErrorCode::WEBHOOK_TIMESTAMP_INVALID, 'The webhook is more than 5 minutes away from now, or its webhook-timestamp is not a time. Check the clock of this server.');
+        }
+
+        // The version this library knows. During a rotation there are two signatures, one of each secret.
+        $right = 'v1,'.base64_encode(hash_hmac('sha256', "{$id}.{$timestamp}.{$payload}", $key, true));
+
+        foreach (explode(' ', $signatures) as $signature) {
+            if (hash_equals($right, $signature)) {
+                return self::eventIn($id, $payload);
+            }
+        }
+
+        throw new WebhookException(ErrorCode::WEBHOOK_SIGNATURE_INVALID, 'No signature of the webhook matches. Pass the body exactly as it arrived, and the signing secret of this endpoint.');
+    }
+
+    private static function keyOf(#[\SensitiveParameter] string $secret): string
+    {
+        // Without the spaces and the line break that come with a file or a paste.
+        $secret = trim($secret);
+        $key = str_starts_with($secret, 'whsec_') ? base64_decode(substr($secret, strlen('whsec_')), true) : false;
+
+        if ($key === false || strlen($key) < self::SHORTEST_KEY) {
+            throw new InvalidCallException(ErrorCode::WEBHOOK_SECRET_INVALID, 'The signing secret is not one: it starts with whsec_ and comes with the endpoint, in signing_secret.');
+        }
+
+        return $key;
+    }
+
+    /**
+     * The id, the time and the signatures. SendOink sends the same under Svix's names too, for code written for others: they
+     * are not read here, since a request that has them alone is not as SendOink sent it.
+     *
+     * @param  iterable<array-key, mixed>  $headers
+     * @return array{string, string, string}
+     */
+    private static function signedHeaders(iterable $headers): array
+    {
+        $found = ['webhook-id' => [], 'webhook-timestamp' => [], 'webhook-signature' => []];
+
+        foreach ($headers as $name => $values) {
+            $name = strtolower((string) $name);
+
+            if (isset($found[$name])) {
+                $found[$name] = [...$found[$name], ...(is_iterable($values) ? $values : [$values])];
+            }
+        }
+
+        // One of each, and no more: of two, this server could check one and somebody on the way have read the other.
+        [$id, $timestamp, $signatures] = array_map(
+            static fn (array $values): string => count($values) === 1 && is_string(reset($values)) ? reset($values) : '',
+            array_values($found),
+        );
+
+        // A dot is what separates the id, the time and the body in what is signed: with one in the id, they could be cut elsewhere.
+        if ($id === '' || str_contains($id, '.') || $timestamp === '' || $signatures === '') {
+            throw new WebhookException(ErrorCode::WEBHOOK_HEADERS_MISSING, 'The request lacks webhook-id, webhook-timestamp or webhook-signature, or its id has a dot, so it is not a webhook of SendOink. The headers go by their names, as getallheaders() gives them.');
+        }
+
+        return [$id, $timestamp, $signatures];
+    }
+
+    /**
+     * @return WebhookEvent
+     */
+    private static function eventIn(string $id, #[\SensitiveParameter] string $payload): array
+    {
+        $event = json_decode($payload, true);
+
+        if (! is_array($event) || ! is_string($event['type'] ?? null) || ! is_array($event['data'] ?? null)) {
+            throw new WebhookException(ErrorCode::WEBHOOK_BODY_INVALID, 'The signature is right, and the body is not an event: {"type", "created_at", "data"}.');
+        }
+
+        /** @var WebhookEvent */
+        return ['id' => $id] + $event;
+    }
+}

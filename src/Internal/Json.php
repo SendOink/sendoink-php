@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SendOink\Internal;
+
+use SendOink\ErrorCode;
+use SendOink\Exceptions\InvalidCallException;
+
+/**
+ * Writes what the caller gave as JSON. What JSON would lose or change in silence is refused, by its name: an object with
+ * private fields becomes {}, and an email would go out without them.
+ *
+ * @internal
+ */
+final class Json
+{
+    /** Far past anything the API takes: what is deeper holds itself. */
+    private const DEEPEST = 64;
+
+    /**
+     * A value made of nothing but texts, numbers and arrays, and an empty stdClass for an object with nothing in it.
+     */
+    public static function plain(#[\SensitiveParameter] mixed $value, string $path = '', int $depth = 0): mixed
+    {
+        $name = $path === '' ? 'What you gave' : $path;
+
+        if ($depth > self::DEEPEST) {
+            throw self::refused("{$name} is nested too deep, or holds itself.");
+        }
+
+        return match (true) {
+            is_string($value) => preg_match('//u', $value) === 1 ? $value : throw self::refused("{$name} is not valid UTF-8, and JSON holds nothing else. Convert a text with mb_convert_encoding(), and give a file with SendOink\\Attachment."),
+            is_array($value) => self::each($value, $path, $depth),
+            is_object($value) => self::fromObject($value, $name, $path, $depth),
+            is_float($value) && ! is_finite($value) => throw self::refused("{$name} is not a finite number, and JSON has no other."),
+            $value === null, is_scalar($value) => $value,
+            default => throw self::refused("{$name} is of the type ".get_debug_type($value).', which JSON cannot hold. Read it first.'),
+        };
+    }
+
+    /**
+     * @param  mixed  $plain  What plain() gave.
+     */
+    public static function encode(#[\SensitiveParameter] mixed $plain): string
+    {
+        // With another precision, which some servers set, 19.9 is written 19.899999999999999.
+        $precision = ini_get('serialize_precision');
+        $isChanged = $precision !== false && $precision !== '-1' && ini_set('serialize_precision', '-1') !== false;
+
+        try {
+            // Unescaped, an attachment stays as long as its base64 is, and a text in Japanese half of what it would be.
+            return json_encode($plain, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } finally {
+            if ($isChanged) {
+                ini_set('serialize_precision', $precision);
+            }
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return array<array-key, mixed>
+     */
+    private static function each(#[\SensitiveParameter] array $values, string $path, int $depth): array
+    {
+        $plain = [];
+
+        foreach ($values as $key => $value) {
+            if (is_string($key) && preg_match('//u', $key) !== 1) {
+                throw self::refused(($path === '' ? 'What you gave' : $path).' has a key that is not valid UTF-8.');
+            }
+
+            $plain[$key] = self::plain($value, $path === '' ? (string) $key : "{$path}.{$key}", $depth + 1);
+        }
+
+        return $plain;
+    }
+
+    private static function fromObject(#[\SensitiveParameter] object $value, string $name, string $path, int $depth): mixed
+    {
+        if ($value instanceof \DateTimeInterface) {
+            // As the API writes times, whatever the zone it comes in.
+            return \DateTimeImmutable::createFromInterface($value)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+        }
+
+        if ($value instanceof \SplFileInfo) {
+            // As a text it is its path, an upload of Laravel's or Symfony's too, and a path may pass for base64.
+            throw self::refused("{$name} is a file. Attach it with SendOink\\Attachment::fromFile(\$file->getPathname(), \$filename).");
+        }
+
+        return match (true) {
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \JsonSerializable => self::plain($value->jsonSerialize(), $path, $depth + 1),
+            // Such as a view or an HtmlString of Laravel's, which are their HTML.
+            $value instanceof \Stringable => self::plain((string) $value, $path, $depth + 1),
+            self::isSeenWhole($value) => self::each(get_object_vars($value), $path, $depth) ?: new \stdClass,
+            default => throw self::refused("{$name} is of the type ".get_debug_type($value).', and what it holds would be lost. Give an array or a text made from it.'),
+        };
+    }
+
+    /**
+     * Whether all that an object holds is in fields that anybody can read.
+     */
+    private static function isSeenWhole(#[\SensitiveParameter] object $value): bool
+    {
+        if ($value instanceof \stdClass) {
+            return true;
+        }
+
+        if ($value instanceof \Traversable || $value instanceof \Closure || $value instanceof \UnitEnum || get_object_vars($value) === []) {
+            return false;
+        }
+
+        foreach ((new \ReflectionObject($value))->getProperties() as $property) {
+            if (! $property->isPublic() && ! $property->isStatic()) {
+                return false;
+            }
+        }
+
+        // A parent's private fields are not among those of its children.
+        for ($parent = get_parent_class($value); $parent !== false; $parent = get_parent_class($parent)) {
+            if ((new \ReflectionClass($parent))->getProperties(\ReflectionProperty::IS_PRIVATE) !== []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function refused(string $message): InvalidCallException
+    {
+        return new InvalidCallException(ErrorCode::INVALID_REQUEST, $message);
+    }
+}

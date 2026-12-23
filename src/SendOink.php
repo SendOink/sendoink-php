@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SendOink;
+
+use SendOink\Exceptions\InvalidCallException;
+use SendOink\Http\CurlClient;
+use SendOink\Http\HttpClient;
+use SendOink\Internal\Transport;
+use SendOink\Resources\ApiKeys;
+use SendOink\Resources\Domains;
+use SendOink\Resources\Emails;
+use SendOink\Resources\Inboxes;
+use SendOink\Resources\Suppressions;
+use SendOink\Resources\Templates;
+use SendOink\Resources\Webhooks;
+
+/**
+ * SendOink's API. Make one with your key, or with none to read it from SENDOINK_API_KEY, and keep it: it keeps the
+ * connection from one call to the next, also in a worker that lives for days or forks.
+ */
+final class SendOink
+{
+    public const VERSION = '0.1.0';
+
+    /** The most seconds a try may have. Past it, somebody wrote milliseconds. */
+    private const LONGEST_TIMEOUT = 600;
+
+    private const MOST_RETRIES = 10;
+
+    public readonly Emails $emails;
+
+    public readonly Domains $domains;
+
+    public readonly ApiKeys $apiKeys;
+
+    public readonly Webhooks $webhooks;
+
+    public readonly Suppressions $suppressions;
+
+    public readonly Templates $templates;
+
+    public readonly Inboxes $inboxes;
+
+    private readonly Transport $transport;
+
+    /**
+     * @param  ?string  $apiKey  From SENDOINK_API_KEY when null.
+     * @param  string  $baseUrl  Where the API is.
+     * @param  float  $timeout  The seconds each try may take, its answer included.
+     * @param  int  $maxRetries  How many times to try again what may be tried again: 0 to 10.
+     * @param  ?HttpClient  $httpClient  One of yours, for tests or for a proxy. cURL when null.
+     *
+     * @throws InvalidCallException
+     */
+    public function __construct(
+        #[\SensitiveParameter] ?string $apiKey = null,
+        string $baseUrl = 'https://api.sendoink.com',
+        float $timeout = 30,
+        int $maxRetries = 2,
+        ?HttpClient $httpClient = null,
+    ) {
+        $this->transport = new Transport(
+            new \SensitiveParameterValue(self::keyOf($apiKey ?? self::keyInTheEnvironment())),
+            self::baseUrlOf($baseUrl),
+            self::timeoutOf($timeout),
+            self::maxRetriesOf($maxRetries),
+            $httpClient ?? new CurlClient,
+        );
+
+        $this->emails = new Emails($this->transport);
+        $this->domains = new Domains($this->transport);
+        $this->apiKeys = new ApiKeys($this->transport);
+        $this->webhooks = new Webhooks($this->transport);
+        $this->suppressions = new Suppressions($this->transport);
+        $this->templates = new Templates($this->transport);
+        $this->inboxes = new Inboxes($this->transport);
+    }
+
+    /**
+     * The same client with another timeout or number of retries, on the same connection: `$sendoink->with(timeout: 5)->emails`.
+     *
+     * @throws InvalidCallException
+     */
+    public function with(?float $timeout = null, ?int $maxRetries = null): self
+    {
+        return new self(
+            $this->transport->key(),
+            $this->transport->baseUrl,
+            $timeout ?? $this->transport->timeout,
+            $maxRetries ?? $this->transport->maxRetries,
+            $this->transport->http,
+        );
+    }
+
+    /**
+     * Refused: it would write the API key wherever the text goes, such as a queue, a cache or a session.
+     */
+    public function __serialize(): never
+    {
+        throw self::misconfigured('A SendOink client has your API key in it, and is not serialized. Make it where it is used: in the handle() of a job, not in its constructor.');
+    }
+
+    private static function keyInTheEnvironment(): string
+    {
+        // Frameworks that read a .env file may leave it in one of them alone.
+        foreach ([$_ENV['SENDOINK_API_KEY'] ?? null, $_SERVER['SENDOINK_API_KEY'] ?? null, getenv('SENDOINK_API_KEY')] as $key) {
+            if (is_string($key) && $key !== '') {
+                return $key;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * The key, without the spaces and the line break that come with a file or a paste. No message repeats it.
+     */
+    private static function keyOf(#[\SensitiveParameter] string $apiKey): string
+    {
+        $key = trim($apiKey);
+
+        if ($key === '') {
+            throw self::misconfigured('There is no API key. Pass it to new SendOink(), or set SENDOINK_API_KEY. Keys are made in the dashboard, under API keys.');
+        }
+
+        // With a line break in it, it would write headers of its own.
+        if (preg_match('/\A[\x21-\x7e]+\z/', $key) !== 1) {
+            throw self::misconfigured('The API key has a character no key has. Copy it again: it starts with oink_live_.');
+        }
+
+        return $key;
+    }
+
+    /**
+     * The address without a slash at its end. HTTPS, or the key would travel in the open; HTTP for this computer alone.
+     */
+    private static function baseUrlOf(string $address): string
+    {
+        $path = '(?::\d{1,5})?(?:/[\x21\x22\x24-\x3e\x40-\x5b\x5d-\x7e]*)?';
+
+        if (preg_match('~\Ahttps://(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])'.$path.'\z~i', $address) !== 1 && preg_match('~\Ahttp://(?:(?:[a-z0-9_-]+\.)*localhost|127(?:\.\d{1,3}){3}|\[::1\])'.$path.'\z~i', $address) !== 1) {
+            throw self::misconfigured('baseUrl is an https:// address, such as https://api.sendoink.com, with no user, question mark or hash in it. Only an address of this computer may use http://, since anybody on the way could read your key.');
+        }
+
+        return rtrim($address, '/');
+    }
+
+    private static function timeoutOf(float $seconds): float
+    {
+        return $seconds >= 0.001 && $seconds <= self::LONGEST_TIMEOUT ? $seconds : throw self::misconfigured('timeout is in seconds, up to '.self::LONGEST_TIMEOUT.'.');
+    }
+
+    private static function maxRetriesOf(int $retries): int
+    {
+        return $retries >= 0 && $retries <= self::MOST_RETRIES ? $retries : throw self::misconfigured('maxRetries is 0 to '.self::MOST_RETRIES.'.');
+    }
+
+    private static function misconfigured(string $message): InvalidCallException
+    {
+        return new InvalidCallException(ErrorCode::INVALID_CONFIGURATION, $message);
+    }
+}
