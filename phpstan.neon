@@ -1,0 +1,9 @@
+parameters:
+    level: max
+    paths:
+        - src
+        - tests/Types/Good.php
+    # Each version sees the constants and the classes of its own.
+    phpVersion:
+        min: 80200
+        max: 80500
