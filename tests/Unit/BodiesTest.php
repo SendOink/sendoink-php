@@ -48,6 +48,8 @@ class OpenOrder
     public ?string $note = null;
 
     public static string $shared = 'nobody asked';
+
+    private static int $made = 0;
 }
 
 class SecretiveOrder extends OpenOrder
@@ -107,8 +109,8 @@ final class BodiesTest extends TestCase
         self::assertSame('{"scheduled_at":"2026-12-24T12:00:00.123Z"}', $this->written(['scheduled_at' => \DateTime::createFromImmutable($day)]));
         self::assertSame('{"html":"<p>Olá</p>"}', $this->written(['html' => new View('<p>Olá</p>')]));
         self::assertSame('{"to":["a@example.com"]}', $this->written(['to' => new Money([3 => 'a@example.com'])]));
-        self::assertSame('{"a":"pro","b":{"id":"1042","note":null},"c":{},"d":[{}],"e":{"x":[1]}}', $this->written([
-            'a' => Plan::Pro, 'b' => new OpenOrder, 'c' => new \stdClass, 'd' => [new Money(new \stdClass)], 'e' => (object) ['x' => [1]],
+        self::assertSame('{"a":"pro","b":{"id":"1042","note":null},"c":{},"d":[{}],"e":{"x":[1]},"f":{"id":"1042","note":null}}', $this->written([
+            'a' => Plan::Pro, 'b' => new OpenOrder, 'c' => new \stdClass, 'd' => [new Money(new \stdClass)], 'e' => (object) ['x' => [1]], 'f' => new class extends OpenOrder {},
         ]));
         self::assertSame('{"template":{"id":"x","variables":{"plan":"pro"}}}', $this->written(['template' => (object) ['id' => 'x', 'variables' => (object) ['plan' => Plan::Pro]]]));
         // The caller's own array stays as it was.
@@ -132,6 +134,10 @@ final class BodiesTest extends TestCase
         yield 'a function' => [['html' => fn () => '<p>Hi</p>'], 'html is of the type Closure'];
         yield 'a generator' => [['to' => (fn () => yield 'a@example.com')()], 'to is of the type Generator'];
         yield 'an iterator' => [['to' => new \ArrayObject(['a@example.com'])], 'to is of the type ArrayObject'];
+        yield 'an iterator that shows some of what it holds' => [['to' => new class(['a@example.com']) extends \ArrayObject
+        {
+            public string $list = 'customers';
+        }], 'to is of the type ArrayObject@anonymous'];
         yield 'an enum with no value' => [['x' => Side::Left], 'x is of the type SendOink\Tests\Unit\Side'];
         yield 'an upload, whose path may pass for base64' => [['attachments' => [['filename' => 'a.pdf', 'content' => new \SplFileInfo('/tmp/phpAbCd')]]], 'attachments.0.content is a file. Attach it with SendOink\Attachment::fromFile('];
         yield 'an open file' => [['attachments' => [['filename' => 'a.pdf', 'content' => fopen('php://memory', 'r')]]], 'attachments.0.content is of the type resource (stream)'];

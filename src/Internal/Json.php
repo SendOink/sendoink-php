@@ -112,16 +112,12 @@ final class Json
             return false;
         }
 
-        foreach ((new \ReflectionObject($value))->getProperties() as $property) {
-            if (! $property->isPublic() && ! $property->isStatic()) {
-                return false;
-            }
-        }
-
-        // A parent's private fields are not among those of its children.
-        for ($parent = get_parent_class($value); $parent !== false; $parent = get_parent_class($parent)) {
-            if ((new \ReflectionClass($parent))->getProperties(\ReflectionProperty::IS_PRIVATE) !== []) {
-                return false;
+        // Up to the first of its parents, whose private fields are not among those of its children.
+        for ($class = new \ReflectionClass($value); $class !== false; $class = $class->getParentClass()) {
+            foreach ($class->getProperties() as $property) {
+                if (! $property->isPublic() && ! $property->isStatic()) {
+                    return false;
+                }
             }
         }
 
