@@ -125,6 +125,13 @@ final class ErrorsTest extends TestCase
         self::assertSame('The API could not be reached, or stopped answering: No such key: [redacted].', $lost->getMessage());
     }
 
+    public function test_a_failure_with_nothing_to_say_says_so(): void
+    {
+        $exception = self::thrownBy(fn () => $this->clientWith(new FakeHttp(new NoAnswer('')))->emails->get(self::ID));
+
+        self::assertSame('The API could not be reached, or stopped answering: no reason given.', $exception->getMessage());
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
