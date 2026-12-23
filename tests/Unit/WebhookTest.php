@@ -191,7 +191,7 @@ final class WebhookTest extends TestCase
 
     public function test_a_wrong_secret_is_a_mistake_of_this_server_and_not_of_the_request(): void
     {
-        foreach (['', 'whsec_', substr(self::SECRET, 6), 'whsec_not base64!', 'whsec_'.base64_encode(str_repeat('k', 23)), 'WHSEC_'.substr(self::SECRET, 6), self::KEY] as $secret) {
+        foreach (['', 'whsec_', substr(self::SECRET, 6), 'whsec_not base64!', substr_replace(self::SECRET, '!', 12, 0), 'whsec_'.base64_encode(str_repeat('k', 23)), 'WHSEC_'.substr(self::SECRET, 6), self::KEY] as $secret) {
             $exception = self::thrownBy(fn () => Webhook::verify(self::BODY, self::headers(), $secret));
 
             self::assertInstanceOf(InvalidCallException::class, $exception);
