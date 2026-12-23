@@ -35,12 +35,15 @@ final class CurlClientTest extends TestCase
         }
     }
 
+    /**
+     * Nor is what goes in the clear, unless its address says so to the letter.
+     */
     public function test_nothing_but_http_is_spoken(): void
     {
         file_put_contents($file = sys_get_temp_dir().'/sendoink-'.bin2hex(random_bytes(6)), 'a secret of this server');
 
         try {
-            foreach (['file:///'.ltrim(str_replace('\\', '/', $file), '/'), 'gopher://127.0.0.1:1/x', 'ftp://127.0.0.1:1/x', 'dict://127.0.0.1:1/x', str_replace('http://', 'telnet://', $this->api()->address())] as $address) {
+            foreach (['file:///'.ltrim(str_replace('\\', '/', $file), '/'), 'gopher://127.0.0.1:1/x', 'ftp://127.0.0.1:1/x', 'dict://127.0.0.1:1/x', str_replace('http://', 'telnet://', $this->api()->address()), str_replace('http://', 'HTTP://', $this->api()->address())] as $address) {
                 try {
                     (new CurlClient)->send(new Request('GET', $address, [], null, 2, true));
                     self::fail("{$address} was opened.");
@@ -232,7 +235,7 @@ final class CurlClientTest extends TestCase
             self::assertFalse($exception->outcomeUnknown);
             self::assertSame([], $api->seen());
 
-            // Vouched for in php.ini, it is good for its own name and for no other.
+            // Vouched for in php.ini, it is good for its own name and for no other. The server would rather speak HTTP/2.
             $send = static fn (string $address): string => self::inAnotherProcess(['openssl.cafile' => $certificate], <<<'PHP'
                 try {
                     echo (new SendOink\SendOink('oink_live_x', $argv[1], timeout: 10, maxRetries: 0))->emails->cancel('x')['id'];
