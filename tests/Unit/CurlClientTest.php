@@ -355,6 +355,44 @@ final class CurlClientTest extends TestCase
         }
     }
 
+    /**
+     * With TLS, whoever closes a connection says goodbye to the server first, and it is the other process that is cut off.
+     */
+    #[RequiresPhpExtension('openssl')]
+    #[RequiresPhpExtension('pcntl')]
+    public function test_a_forked_process_does_not_close_the_connection_of_the_first(): void
+    {
+        $folder = sys_get_temp_dir().'/sendoink-tests-'.bin2hex(random_bytes(6));
+        mkdir($folder);
+
+        try {
+            $certificate = Certificate::make($folder, 'localhost');
+            $api = new FakeApi($certificate);
+
+            self::assertSame('done', self::inAnotherProcess(['openssl.cafile' => $certificate], <<<'PHP'
+                $client = new SendOink\SendOink('oink_live_x', $argv[1], timeout: 10);
+                $client->domains->list();
+
+                if (pcntl_fork() === 0) {
+                    $client->inboxes->list();
+                    posix_kill(posix_getpid(), SIGKILL);
+                }
+
+                pcntl_wait($status);
+                $client->domains->list();
+                echo 'done';
+                PHP, str_replace('127.0.0.1', 'localhost', $api->plays(self::LIST))));
+
+            [$first, $child, $again] = array_column($api->seen(), 'connection');
+            self::assertNotSame($first, $child);
+            self::assertSame($first, $again);
+        } finally {
+            unset($api);
+            array_map(unlink(...), glob($folder.'/*') ?: []);
+            rmdir($folder);
+        }
+    }
+
     #[RequiresPhpExtension('pcntl')]
     public function test_a_forked_process_has_a_connection_of_its_own(): void
     {

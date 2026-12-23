@@ -19,7 +19,7 @@ const LONGEST_BODY_KEPT = 1_000_000;
 $tls = $argv[1] ?? null;
 $isOld = isset($argv[2]);
 $versions = $isOld ? STREAM_CRYPTO_METHOD_TLSv1_1_SERVER : STREAM_CRYPTO_METHOD_TLS_SERVER;
-$context = stream_context_create($tls === null ? [] : ['ssl' => ['local_cert' => $tls, 'verify_peer' => false, 'alpn_protocols' => 'h2,http/1.1'] + ($isOld ? ['ciphers' => 'ALL:@SECLEVEL=0'] : [])]);
+$context = stream_context_create($tls === null ? [] : ['ssl' => ['local_cert' => $tls, 'verify_peer' => false] + ($isOld ? ['ciphers' => 'ALL:@SECLEVEL=0'] : ['alpn_protocols' => 'h2,http/1.1'])]);
 $listener = stream_socket_server('tcp://127.0.0.1:0', $code, $reason, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 
 if ($listener === false) {
