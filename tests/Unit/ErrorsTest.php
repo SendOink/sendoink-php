@@ -10,6 +10,7 @@ use SendOink\Exceptions\ApiException;
 use SendOink\Exceptions\InvalidCallException;
 use SendOink\Exceptions\TransportException;
 use SendOink\Http\NoAnswer;
+use SendOink\SendOink;
 use SendOink\Tests\Support\Clock;
 use SendOink\Tests\Support\FakeHttp;
 use SendOink\Tests\TestCase;
@@ -179,6 +180,35 @@ final class ErrorsTest extends TestCase
                 self::assertSame(ErrorCode::INVALID_RESPONSE, self::thrownBy(fn () => $call($this->clientWith(new FakeHttp(FakeHttp::answer(200, $body)))))->errorCode, $body);
             }
         }
+    }
+
+    /**
+     * What each method answers, with a hole where something that it needs was.
+     *
+     * @return iterable<string, array{\Closure(SendOink): mixed, array<string, mixed>}>
+     */
+    public static function holes(): iterable
+    {
+        foreach (RequestsTest::calls() as $name => [$call, , , $answer]) {
+            // null for a download, which is bytes and has nothing to look for.
+            $fields = (array) json_decode($answer, true);
+
+            foreach (array_intersect(isset($fields['data']) ? ['data', 'has_more'] : ['id'], array_keys($fields)) as $needed) {
+                yield "{$name} without {$needed}" => [$call, array_diff_key($fields, [$needed => null])];
+            }
+        }
+    }
+
+    /**
+     * @param  \Closure(SendOink): mixed  $call
+     * @param  array<string, mixed>  $answer
+     */
+    #[DataProvider('holes')]
+    public function test_every_method_looks_for_what_it_needs(\Closure $call, array $answer): void
+    {
+        $http = new FakeHttp(FakeHttp::answer(200, (object) $answer));
+
+        self::assertSame(ErrorCode::INVALID_RESPONSE, self::thrownBy(fn () => $call($this->clientWith($http, 0)))->errorCode);
     }
 
     public function test_every_status_that_is_no_success_is_an_exception(): void

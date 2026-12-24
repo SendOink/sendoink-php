@@ -629,10 +629,9 @@ final class ReadmeTest extends TestCase
         [$allowed] = self::said('/ a key can use only (.*?)\. /');
         self::assertSame([], array_values(array_filter(self::inCode($allowed), static fn (string $method): bool => count($having($method)) !== 1)));
 
-        // And of a test key. That it can use no other, the live tests ask the API.
+        // And of a test key. The live tests ask the API for all the rest, and are refused.
         [$allowed, $of, $whole] = self::said('/ A test key can use only (.*?) of `(\w+)`, and `([\w>-]+)`\. /');
-        self::assertSame([], array_diff(self::inCode($allowed), $methods[$of]));
-        self::assertArrayHasKey($whole, $methods);
+        self::assertSame([['send', 'batch', 'get'], 'emails', 'sandbox->emails'], [self::inCode($allowed), $of, $whole]);
     }
 
     public function test_the_table_of_options_has_every_one_there_is_and_the_default_it_has(): void
