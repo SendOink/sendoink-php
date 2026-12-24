@@ -15,6 +15,7 @@ use SendOink\Http\Response;
 use SendOink\SendOink;
 use SendOink\Tests\Support\Clock;
 use SendOink\Tests\TestCase;
+use SendOink\Tests\Unit\RequestsTest;
 
 /**
  * The library against a real API. It sends emails to @example.com, and makes and deletes things, so it runs only where it is
@@ -23,6 +24,7 @@ use SendOink\Tests\TestCase;
  *     SENDOINK_LIVE_URL           where the API is
  *     SENDOINK_LIVE_KEY           a key with full access
  *     SENDOINK_LIVE_SENDING_KEY   a key with sending access
+ *     SENDOINK_LIVE_TEST_KEY      a test key: the emails in the sandbox of its team are deleted, all of them
  *     SENDOINK_LIVE_FROM          a sender on a verified domain
  *     SENDOINK_LIVE_INBOX         an inbox with two emails or more, from a verified sender, the newest with an attachment
  */
@@ -31,13 +33,15 @@ final class LiveTest extends TestCase
     /** A computer at work takes its time, and a try that ran out would count as one of the answers lost below. */
     private const TIMEOUT = 120;
 
-    private const NAMES = ['SENDOINK_LIVE_URL', 'SENDOINK_LIVE_KEY', 'SENDOINK_LIVE_SENDING_KEY', 'SENDOINK_LIVE_FROM', 'SENDOINK_LIVE_INBOX'];
+    private const NAMES = ['SENDOINK_LIVE_URL', 'SENDOINK_LIVE_KEY', 'SENDOINK_LIVE_SENDING_KEY', 'SENDOINK_LIVE_TEST_KEY', 'SENDOINK_LIVE_FROM', 'SENDOINK_LIVE_INBOX'];
 
     private string $url;
 
     private string $key;
 
     private string $sendingKey;
+
+    private string $testKey;
 
     private string $inbox;
 
@@ -46,6 +50,8 @@ final class LiveTest extends TestCase
     private SendOink $sendoink;
 
     private SendOink $sender;
+
+    private SendOink $tester;
 
     /** @var array{from: string, to: string, subject: string, html: string} */
     private array $email;
@@ -60,11 +66,12 @@ final class LiveTest extends TestCase
             self::markTestSkipped('No API is in the environment.');
         }
 
-        [$this->url, $this->key, $this->sendingKey, $from, $this->inbox] = $settings;
+        [$this->url, $this->key, $this->sendingKey, $this->testKey, $from, $this->inbox] = $settings;
         Clock::$isReal = true;
         $this->unique = bin2hex(random_bytes(4));
         $this->sendoink = new SendOink($this->key, $this->url, self::TIMEOUT);
         $this->sender = new SendOink($this->sendingKey, $this->url, self::TIMEOUT);
+        $this->tester = new SendOink($this->testKey, $this->url, self::TIMEOUT);
         $this->email = ['from' => $from, 'to' => 'leo@example.com', 'subject' => 'Olá, Leo 🐷', 'html' => '<p>Hello, <b>Leo</b>.</p>'];
     }
 
@@ -338,6 +345,111 @@ final class LiveTest extends TestCase
         $last = $all[count($all) - 1]['id'];
         self::assertSame(['id' => $last, 'deleted' => true], $messages->delete($this->inbox, $last));
         self::assertSame(ErrorCode::NOT_FOUND, self::thrownBy(fn () => $messages->get($this->inbox, $last))->errorCode);
+    }
+
+    public function test_an_email_in_the_sandbox_is_found_read_downloaded_and_deleted(): void
+    {
+        $emails = $this->tester->sandbox->emails;
+        $address = "leo+{$this->unique}@example.com";
+        $bytes = implode('', array_map(chr(...), range(0, 255)));
+        $before = new \DateTimeImmutable('-1 second');
+        // No domain has to be verified for a test.
+        $sent = $this->tester->emails->send([
+            'from' => 'Acme <hello@not-verified.example>',
+            'to' => ['ana@example.com', $address],
+            'subject' => "Your code + {$this->unique}",
+            'text' => 'Your code is 482913.',
+            'attachments' => [Attachment::fromBytes($bytes, 'bytes.bin'), Attachment::fromBytes('hi', 'a.txt')],
+        ] + $this->email);
+
+        // The hours of these two zones are far apart, on both sides of UTC: a time that lost its zone would find something else.
+        $east = $before->setTimezone(new \DateTimeZone('+14:00'));
+        $west = $before->setTimezone(new \DateTimeZone('-11:00'));
+        $wanted = ['to' => $address, 'subject' => "code + {$this->unique}"];
+
+        foreach ([$east, $west, $east->format(\DATE_ATOM), $west->format(\DATE_RFC3339_EXTENDED)] as $since) {
+            self::assertSame([$sent['id']], array_column($emails->list(...$wanted, since: $since)['data'], 'id'));
+        }
+
+        foreach ([['to' => "ana+{$this->unique}@example.com"], ['subject' => "code {$this->unique}"], ['since' => $west->modify('+1 hour')]] as $other) {
+            self::assertSame(['data' => [], 'has_more' => false], $emails->list(...[...$wanted, ...$other]));
+        }
+
+        $found = $emails->list(to: $address)['data'][0];
+        self::assertSame(['Acme <hello@not-verified.example>', ['ana@example.com', $address], 'delivered', true], [$found['from'], $found['to'], $found['status'], $found['test']]);
+        // A test key reads its emails where a live one reads those that it sent, and a key with full access reads them here too.
+        self::assertSame($found, $this->tester->emails->get($sent['id']));
+        self::assertSame([$found], $this->sendoink->sandbox->emails->list(to: $address)['data']);
+
+        $email = $emails->get($sent['id']);
+        self::assertSame($found, array_intersect_key($email, $found));
+        self::assertSame(['Your code is 482913.', $this->email['html'], false], [$email['text'], $email['html'], $email['is_truncated']]);
+        self::assertSame(['sent', 'delivered'], array_column($email['events'], 'type'));
+        self::assertSame([[0, 'bytes.bin', 256], [1, 'a.txt', 2]], array_map(static fn (array $file): array => [$file['index'], $file['filename'], $file['size_bytes']], $email['attachments']));
+        self::assertSame([$bytes, 'hi'], [$emails->attachment($sent['id'], 0), $emails->attachment($sent['id'], 1)]);
+        self::assertSame(ErrorCode::NOT_FOUND, self::thrownBy(fn () => $emails->attachment($sent['id'], 2))->errorCode);
+        self::assertMatchesRegularExpression('/^To: .*'.preg_quote($address, '/').'\r\n/m', $emails->raw($sent['id']));
+
+        self::assertSame(['id' => $sent['id'], 'deleted' => true], $emails->delete($sent['id']));
+        self::assertSame(ErrorCode::NOT_FOUND, self::thrownBy(fn () => $emails->get($sent['id']))->errorCode);
+    }
+
+    public function test_an_address_chooses_what_becomes_of_an_email_in_the_sandbox(): void
+    {
+        // Resend's addresses do the same as the sandbox's own, whose domain is the one of its API.
+        foreach (['bounced' => ['sent', 'bounced'], 'suppressed' => ['suppressed']] as $status => $events) {
+            $email = $this->tester->sandbox->emails->get($this->tester->emails->send(['to' => "{$status}+{$this->unique}@resend.dev"] + $this->email)['id']);
+
+            self::assertSame([$status, $events], [$email['status'], array_column($email['events'], 'type')]);
+        }
+    }
+
+    public function test_the_sandbox_a_page_at_a_time_and_emptied_once(): void
+    {
+        $emails = $this->tester->sandbox->emails;
+        $address = "leo+{$this->unique}@example.com";
+        $sent = [];
+
+        for ($i = 0; $i < 3; $i++) {
+            $sent[] = $this->tester->emails->send(['to' => $address] + $this->email)['id'];
+        }
+
+        // Newest first, and the others after them.
+        self::assertSame(array_reverse($sent), array_column(iterator_to_array($emails->listAll(to: $address, limit: 1)), 'id'));
+        self::assertSame([$sent[0]], array_column(iterator_to_array($emails->listAll(to: $address, after: $sent[1])), 'id'));
+
+        // They went, and nobody heard. Asked again, it would delete what came meanwhile.
+        [$client, $lost] = $this->deaf($this->testKey);
+        $exception = self::thrownBy(fn () => $client->sandbox->emails->clear());
+        self::assertSame([ErrorCode::CONNECTION_FAILED, true], [$exception->errorCode, $exception->outcomeUnknown]);
+        self::assertCount(1, $lost->answers);
+        self::assertGreaterThanOrEqual(3, $lost->answers[0]['deleted'] ?? 0);
+
+        self::assertSame(['deleted' => 0], $emails->clear());
+        self::assertSame(['data' => [], 'has_more' => false], $emails->list());
+    }
+
+    /**
+     * The README says what a test key can use. This asks the API for all the rest.
+     */
+    public function test_a_test_key_is_refused_all_but_its_emails_and_a_key_that_only_sends_has_no_sandbox(): void
+    {
+        $refused = [];
+
+        foreach (RequestsTest::calls() as $name => [$call]) {
+            if (! in_array($name, ['emails->send', 'emails->batch', 'emails->get'], true) && ! str_starts_with($name, 'sandbox->')) {
+                $refused[$name] = fn () => $call($this->tester);
+            }
+        }
+
+        self::assertGreaterThan(35, count($refused));
+        $refused['the sandbox, with a key that only sends'] = fn () => $this->sender->sandbox->emails->list();
+
+        foreach ($refused as $name => $call) {
+            $exception = self::thrownBy($call);
+
+            self::assertSame([ErrorCode::INSUFFICIENT_PERMISSIONS, 403, false], [$exception->errorCode, $exception->status, $exception->outcomeUnknown], $name);
+        }
     }
 
     /**
