@@ -14,6 +14,7 @@ use SendOink\Http\Request;
 use SendOink\Http\Response;
 use SendOink\SendOink;
 use SendOink\Tests\Support\Clock;
+use SendOink\Tests\Support\Typed;
 use SendOink\Tests\TestCase;
 use SendOink\Tests\Unit\RequestsTest;
 
@@ -47,11 +48,11 @@ final class LiveTest extends TestCase
 
     private string $unique;
 
-    private SendOink $sendoink;
+    private Typed $sendoink;
 
-    private SendOink $sender;
+    private Typed $sender;
 
-    private SendOink $tester;
+    private Typed $tester;
 
     /** @var array{from: string, to: string, subject: string, html: string} */
     private array $email;
@@ -69,9 +70,9 @@ final class LiveTest extends TestCase
         [$this->url, $this->key, $this->sendingKey, $this->testKey, $from, $this->inbox] = $settings;
         Clock::$isReal = true;
         $this->unique = bin2hex(random_bytes(4));
-        $this->sendoink = new SendOink($this->key, $this->url, self::TIMEOUT);
-        $this->sender = new SendOink($this->sendingKey, $this->url, self::TIMEOUT);
-        $this->tester = new SendOink($this->testKey, $this->url, self::TIMEOUT);
+        $this->sendoink = new Typed(new SendOink($this->key, $this->url, self::TIMEOUT));
+        $this->sender = new Typed(new SendOink($this->sendingKey, $this->url, self::TIMEOUT));
+        $this->tester = new Typed(new SendOink($this->testKey, $this->url, self::TIMEOUT));
         $this->email = ['from' => $from, 'to' => 'leo@example.com', 'subject' => 'Olá, Leo 🐷', 'html' => '<p>Hello, <b>Leo</b>.</p>'];
     }
 
@@ -436,10 +437,11 @@ final class LiveTest extends TestCase
     public function test_a_test_key_is_refused_all_but_its_emails_and_a_key_that_only_sends_has_no_sandbox(): void
     {
         $refused = [];
+        $tester = new SendOink($this->testKey, $this->url, self::TIMEOUT);
 
         foreach (RequestsTest::calls() as $name => [$call]) {
             if (! in_array($name, ['emails->send', 'emails->batch', 'emails->get'], true) && ! str_starts_with($name, 'sandbox->')) {
-                $refused[$name] = fn () => $call($this->tester);
+                $refused[$name] = fn () => $call($tester);
             }
         }
 

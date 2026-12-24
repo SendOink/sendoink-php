@@ -4,10 +4,36 @@ declare(strict_types=1);
 
 namespace SendOink\Tests\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\ExpectationFailedException;
+use SendOink\Tests\Support\FakeHttp;
+use SendOink\Tests\Support\Typed;
 use SendOink\Tests\TestCase;
 
 final class TypesTest extends TestCase
 {
+    private const TEST_EMAIL = [
+        'id' => self::ID,
+        'from' => 'Acme <hello@acme.com>',
+        'to' => ['leo@example.com'],
+        'cc' => [],
+        'bcc' => [],
+        'reply_to' => [],
+        'subject' => 'Your code',
+        'status' => 'delivered',
+        'tags' => [['name' => 'kind', 'value' => 'code']],
+        'template_id' => null,
+        'created_at' => '2026-12-24T19:00:00Z',
+        'scheduled_at' => null,
+        'sent_at' => '2026-12-24T19:00:01Z',
+        'test' => true,
+        'text' => 'Your code is 482913.',
+        'html' => null,
+        'is_truncated' => false,
+        'attachments' => [],
+        'events' => [['type' => 'sent', 'occurred_at' => '2026-12-24T19:00:01Z']],
+    ];
+
     public function test_phpstan_refuses_each_line_that_is_wrong_and_no_other(): void
     {
         $root = dirname(__DIR__, 2);
@@ -31,5 +57,65 @@ final class TypesTest extends TestCase
 
         self::assertGreaterThan(20, count($wrong));
         self::assertSame(array_map(static fn (int $line): int => $line + 1, $wrong), array_values(array_unique(array_column(reset($found['files'])['messages'], 'line'))));
+    }
+
+    /**
+     * What becomes of the answer above, and where it is no longer what its type says.
+     *
+     * @return iterable<string, array{array<string, mixed>, list<string>}>
+     */
+    public static function answers(): iterable
+    {
+        yield 'nothing' => [[], []];
+        yield 'a field that the type does not have' => [['is_new' => true], ['answer.is_new is not declared']];
+        yield 'a field less' => [['text' => 'left out'], ['answer.text is missing']];
+        yield 'a null where there is none' => [['subject' => null], ['answer.subject is null']];
+        yield 'a number for a text' => [['html' => 1], ['answer.html is 1']];
+        yield 'a word that the type does not know' => [['status' => 'lost'], ['answer.status is "lost"']];
+        yield 'a false that is always true' => [['test' => false], ['answer.test is false']];
+        yield 'a text for a list' => [['to' => 'leo@example.com'], ['answer.to is no list']];
+        yield 'an object for a list' => [['to' => ['a' => 'leo@example.com']], ['answer.to is no list']];
+        yield 'a list for an object' => [['tags' => [['name' => 'kind', 'value' => 'code'], 'code']], ['answer.tags[1] is no object']];
+        yield 'two things in the same' => [['events' => [['type' => 'read']]], ['answer.events[0].type is "read"', 'answer.events[0].occurred_at is missing']];
+    }
+
+    /**
+     * The live tests compare what the API answers with the types that the methods declare. This is how they would notice.
+     *
+     * @param  array<string, mixed>  $changes
+     * @param  list<string>  $differences
+     */
+    #[DataProvider('answers')]
+    public function test_an_answer_that_is_not_what_its_type_says_is_noticed(array $changes, array $differences): void
+    {
+        $answer = array_filter([...self::TEST_EMAIL, ...$changes], static fn (mixed $value): bool => $value !== 'left out');
+        $emails = (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, $answer)))))->sandbox->emails;
+
+        self::assertSame($differences, self::noticed(fn () => $emails->get(self::ID)));
+    }
+
+    public function test_so_is_one_among_the_items_of_every_page(): void
+    {
+        $address = ['id' => self::ID, 'email' => 'leo@example.com', 'origin' => 'bounce', 'source_id' => null, 'created_at' => '2026-12-24T19:00:00Z'];
+        $listed = fn (array ...$items): array => self::noticed(fn () => iterator_to_array(
+            (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, ['data' => $items, 'has_more' => false])))))->suppressions->listAll(),
+        ));
+
+        self::assertSame([], $listed($address, $address));
+        self::assertSame(['answer.origin is "mood"'], $listed($address, ['origin' => 'mood'] + $address));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function noticed(\Closure $call): array
+    {
+        try {
+            $call();
+        } catch (ExpectationFailedException $exception) {
+            return (array) $exception->getComparisonFailure()?->getActual();
+        }
+
+        return [];
     }
 }
