@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SendOink\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use SendOink\Exceptions\SendOinkException;
+use SendOink\Http\CurlClient;
 use SendOink\Http\HttpClient;
 use SendOink\Http\Request;
 use SendOink\Http\Response;
@@ -14,7 +16,7 @@ use SendOink\Tests\Support\FakeHttp;
 use SendOink\Tests\TestCase;
 
 /**
- * The examples of the README, run as they are written.
+ * The README, held to the library: its examples are run as they are written, and its tables and links say what is there.
  */
 final class ReadmeTest extends TestCase
 {
@@ -27,34 +29,69 @@ final class ReadmeTest extends TestCase
 
     private const INBOXES = 'inboxes->messages->reply(';
 
+    private const REPOSITORY = 'https://github.com/SendOink/sendoink-php';
+
+    /** Where the page may lead, besides its own headings, the files of its repository and the docs. */
+    private const ADDRESSES = [
+        'https://sendoink.com',
+        'https://sendoink.com/docs',
+        'https://sendoink.com/quickstart',
+        'https://sendoink.com/llms.txt',
+        'https://sendoink.com/brand/logo-light.png',
+        'https://sendoink.com/brand/logo-dark.png',
+        self::REPOSITORY.'/issues',
+        self::REPOSITORY.'/actions/workflows/test.yml',
+        self::REPOSITORY.'/actions/workflows/test.yml/badge.svg?branch=main',
+        'https://github.com/SendOink/.github/blob/main/SECURITY.md',
+        'https://github.com/SendOink/.github/blob/main/CONTRIBUTING.md',
+        'https://packagist.org/packages/sendoink/sendoink',
+        'https://img.shields.io/packagist/v/sendoink/sendoink',
+        'https://img.shields.io/badge/license-MIT-blue',
+        'https://semver.org',
+    ];
+
+    /** The pages of the docs it may lead to. Nothing here can tell whether one is there: open it before you add it. */
+    private const DOCS = ['api', 'authentication', 'domains', 'errors', 'idempotency', 'inboxes', 'laravel', 'moving-from-resend'];
+
+    /** Whom it tells people to write to. */
+    private const MAILBOXES = ['security@sendoink.com', 'support@sendoink.com'];
+
     /**
-     * What each example asks of the API, and what it prints.
+     * What each example asks of the API, each request with its body; what it prints; and, where the example is about them, the
+     * headers and the timeout of its requests.
      *
-     * @return iterable<string, array{string, list<string>, string}>
+     * @return iterable<string, array{0: string, 1: list<string>, 2: string, 3?: array<string, string>, 4?: float}>
      */
     public static function examples(): iterable
     {
         $id = self::ID;
+        $receipt = '"from":"Acme <hello@acme.com>","to":"leo@example.com","subject":"Your receipt"';
 
-        yield 'send' => ["new SendOink('oink_live_...');", ['POST /emails'], $id];
-        yield 'attachments' => ['Attachment::fromFile(', ['POST /emails'], ''];
-        yield 'a batch' => ['emails->batch(', ['POST /emails/batch'], "{$id}\nanother\n"];
-        yield 'follow, move, cancel' => ['emails->cancel(', ['POST /emails', "PATCH /emails/{$id}", "POST /emails/{$id}/cancel", "GET /emails/{$id}"], 'canceled'];
-        yield 'errors' => ['ErrorCode::VALIDATION_ERROR', ['POST /emails'], "Array\n(\n    [from] => Array\n        (\n            [0] => acme.com is not verified.\n        )\n\n)\n"];
-        yield 'a key of your own' => ["    idempotencyKey: 'order-1042-receipt',\n", ['POST /emails'], ''];
-        yield 'after an error' => ['$e->idempotencyKey', ['POST /emails', 'POST /emails'], ''];
-        yield 'less time' => ['with(timeout: 5, maxRetries: 0)', ['POST /emails'], ''];
+        yield 'send' => ['new SendOink(); // reads SENDOINK_API_KEY', ['POST /emails {'.$receipt.',"html":"<p>Thanks for your order, Leo.</p>"}'], $id, ['Authorization' => 'Bearer '.self::KEY]];
+        yield 'attachments' => ['Attachment::fromFile(', [
+            'POST /emails {"from":"Acme <hello@acme.com>","to":["leo@example.com","ana@example.com"],"reply_to":"support@acme.com","subject":"Your invoice","text":"The invoice is attached.",'
+            .'"attachments":[{"filename":"invoice.pdf","content":"'.base64_encode('%PDF').'"},{"filename":"orders.csv","content":"'.base64_encode("day,orders\n1,42\n").'"},{"filename":"terms.pdf","path":"https://acme.com/terms.pdf"}],'
+            .'"tags":[{"name":"kind","value":"invoice"}],"scheduled_at":"tomorrow at 9am ET"}',
+        ], ''];
+        yield 'a batch' => ['emails->batch(', ['POST /emails/batch [{"from":"Acme <hello@acme.com>","to":"leo@example.com","subject":"Hello, Leo","text":"Welcome."},{"to":"ana@example.com","template":{"id":"welcome","variables":{"NAME":"Ana"}}}]'], "{$id}\nanother\n"];
+        // The time that it moves to is looked at below.
+        yield 'follow, move, cancel' => ['emails->cancel(', ['POST /emails {"to":"leo@example.com","template":{"id":"welcome"},"scheduled_at":"in 2 hours"}', "PATCH /emails/{$id} {\"scheduled_at\":\"%s\"}", "POST /emails/{$id}/cancel", "GET /emails/{$id}"], 'canceled'];
+        yield 'errors' => ['ErrorCode::VALIDATION_ERROR', ['POST /emails {"from":"hello@acme.com","to":"leo@example.com","subject":"Hi","text":"Hi"}'], "Array\n(\n    [from] => Array\n        (\n            [0] => acme.com is not verified.\n        )\n\n)\n"];
+        yield 'a key of your own' => ["    idempotencyKey: 'order-1042-receipt',\n", ['POST /emails {'.$receipt.',"text":"Thanks."}'], '', ['Idempotency-Key' => 'order-1042-receipt']];
+        yield 'after an error' => ['$e->idempotencyKey', array_fill(0, 2, 'POST /emails {'.$receipt.',"text":"Thanks."}'), ''];
+        yield 'less time' => ['with(timeout: 5, maxRetries: 0)->emails', ['POST /emails '.json_encode(self::EMAIL, JSON_UNESCAPED_SLASHES)], '', ['Idempotency-Key' => 'order-1042-receipt'], 5];
         yield 'lists' => ['suppressions->listAll()', ['GET /suppressions?limit=100&origin=bounce', 'GET /suppressions', 'GET /suppressions?after=two'], "one@example.com bounce\ntwo@example.com manual\nthree@example.com complaint\n"];
-        yield 'a domain' => ['domains->create(', ['POST /domains', "POST /domains/{$id}/verify"], "TXT sendoink._domainkey.acme.com p=...\n"];
-        yield 'options' => ['maxRetries: 5', [], ''];
+        yield 'a domain' => ['domains->create(', ['POST /domains {"name":"acme.com"}', "POST /domains/{$id}/verify"], "TXT sendoink._domainkey.acme.com p=...\n"];
+        yield 'options' => ["new SendOink('oink_live_...', ", ['GET /domains'], '', ['Authorization' => 'Bearer oink_live_...'], 5];
         yield 'tests' => ['implements HttpClient', [], ''];
     }
 
     /**
      * @param  list<string>  $asked
+     * @param  array<string, string>  $headers
      */
     #[DataProvider('examples')]
-    public function test_the_example_does_what_it_says(string $text, array $asked, string $printed): void
+    public function test_the_example_does_what_it_says(string $text, array $asked, string $printed, array $headers = [], float $timeout = 30): void
     {
         $address = '';
         $http = new FakeHttp(function (Request $request) use (&$address, $text): Response {
@@ -68,6 +105,7 @@ final class ReadmeTest extends TestCase
                 'POST /emails/batch' => FakeHttp::answer(200, ['data' => [['id' => self::ID], ['id' => 'another']]]),
                 'GET /suppressions' => FakeHttp::answer(200, ['data' => [['id' => 'one', 'email' => 'one@example.com', 'origin' => 'bounce'], ['id' => 'two', 'email' => 'two@example.com', 'origin' => 'manual']], 'has_more' => true]),
                 'GET /suppressions?after=two', 'GET /suppressions?limit=100&origin=bounce' => FakeHttp::answer(200, ['data' => [['id' => 'three', 'email' => 'three@example.com', 'origin' => 'complaint']], 'has_more' => false]),
+                'GET /domains' => FakeHttp::answer(200, ['data' => []]),
                 'POST /domains' => FakeHttp::answer(201, ['id' => self::ID, 'records' => [['type' => 'TXT', 'name' => 'sendoink._domainkey.acme.com', 'value' => 'p=...']]]),
                 default => FakeHttp::answer(200, ['id' => self::ID, 'status' => 'canceled']),
             };
@@ -78,8 +116,17 @@ final class ReadmeTest extends TestCase
             $variables['sendoink'] = new SendOink(self::KEY, httpClient: $http = new FakeHttp(FakeHttp::refusal(429, 'daily_quota_exceeded'), FakeHttp::answer(200, ['id' => self::ID])));
         }
 
-        // The one that makes its own client is not to go out to the real API.
-        $code = str_replace("new SendOink('oink_live_...');", "new SendOink('oink_live_...', httpClient: \$http);", self::example($text));
+        // One that makes its own client is not to go out to the real API.
+        $code = (string) preg_replace_callback(
+            '/new SendOink\((.*)\)/',
+            static fn (array $made): string => str_contains($made[1], 'httpClient:') ? $made[0] : 'new SendOink('.ltrim("{$made[1]}, httpClient: \$http", ', ').')',
+            self::example($text),
+        );
+
+        // By the name that the page tells people to give it. Whoever runs the tests may have a key of their own there.
+        [$name] = self::said('/environment, as `(\w+)`/');
+        unset($_ENV[$name], $_SERVER[$name]);
+        putenv("{$name}=".self::KEY);
 
         chdir(self::folderWithAnInvoice());
         ob_start();
@@ -89,21 +136,36 @@ final class ReadmeTest extends TestCase
         } finally {
             $written = str_replace(PHP_EOL, "\n", (string) ob_get_clean());
             chdir(dirname(__DIR__, 2));
+            putenv($name);
         }
 
         self::assertSame($printed, $written);
-        self::assertSame($asked, array_map(static fn (Request $request): string => $request->method.' '.substr($request->url, strlen('https://api.sendoink.com')), $http->requests));
+        self::assertStringMatchesFormat(implode("\n", $asked), implode("\n", array_map(
+            static fn (Request $request): string => rtrim($request->method.' '.substr($request->url, strlen('https://api.sendoink.com')).' '.$request->body),
+            $http->requests,
+        )));
+
+        foreach ($http->requests as $request) {
+            self::assertSame($headers, array_intersect_key($request->headers(), $headers));
+            self::assertSame($timeout, $request->timeout);
+        }
 
         if (str_contains($text, '$e->idempotencyKey')) {
             self::assertSame($http->requests[0]->headers()['Idempotency-Key'], $http->requests[1]->headers()['Idempotency-Key']);
-            self::assertSame($http->requests[0]->body, $http->requests[1]->body);
         }
 
-        if (str_contains($text, 'Attachment::fromFile(')) {
-            $sent = json_decode((string) $http->requests[0]->body, true);
-            self::assertSame(['invoice.pdf', 'orders.csv', 'terms.pdf'], array_column($sent['attachments'], 'filename'));
-            self::assertSame(['%PDF', "day,orders\n1,42\n"], array_map(base64_decode(...), array_column($sent['attachments'], 'content')));
+        if (str_contains($text, 'emails->cancel(')) {
+            // Three days from whenever this runs, give or take the hour of a summer time.
+            $movedTo = json_decode((string) $http->requests[1]->body, true)['scheduled_at'];
+            self::assertEqualsWithDelta(time() + 3 * self::DAY, strtotime($movedTo), 2 * 3600);
         }
+    }
+
+    public function test_the_example_of_an_error_throws_the_ones_it_was_not_written_for(): void
+    {
+        $client = $this->clientWith(new FakeHttp(FakeHttp::refusal(403, 'sending_paused')));
+
+        self::assertSame('sending_paused', self::thrownBy(fn () => self::evaluate(self::example('ErrorCode::VALIDATION_ERROR'), ['sendoink' => $client]))->errorCode);
     }
 
     public function test_the_inbox_example_run_every_day_answers_each_email_once_and_passes_over_none(): void
@@ -112,11 +174,12 @@ final class ReadmeTest extends TestCase
         $answers = [6 => 'RE: Hello', 7 => null, 8 => 'Automatic reply: Re: Hello'];
         $received = [];
 
-        // Every other day an email comes a minute after the run, the worst moment there is: the next run is a day older.
+        // Every other day an email comes a minute after the run, the worst moment there is: the next run is a day older. Some
+        // come half a minute before an answer, and are not to be passed over with it.
         for ($index = 0; $index < 50; $index++) {
             $received[] = [
                 'id' => "message-{$index}",
-                'received_at' => gmdate('Y-m-d\TH:i:s\Z', $start + $index * 2 * self::DAY + 60),
+                'received_at' => gmdate('Y-m-d\TH:i:s\Z', $start + ($index % 10 === 5 ? ($index + 1) * 2 * self::DAY + 30 : $index * 2 * self::DAY + 60)),
                 'is_spam' => $index % 10 === 3,
                 'is_sender_verified' => $index % 10 !== 4,
                 // Two answers to what was answered, one of them a program's; no subject at all; and words that only end like "re:".
@@ -315,6 +378,21 @@ final class ReadmeTest extends TestCase
 
             self::assertNotEmpty(token_get_all("<?php\n{$code}", TOKEN_PARSE));
         }
+
+        // Besides them there is the command that installs it. None hides in a block that is not looked for: in another
+        // language, with other signs or further from the margin.
+        self::assertSame(2 * count($texts) + 2, preg_match_all('/^\s*(?:`{3,}|~{3,})/m', self::readme()));
+    }
+
+    /**
+     * What a page shows is what people copy, and a key in the code ends in a repository.
+     */
+    public function test_a_key_in_the_code_is_shown_under_the_options_alone(): void
+    {
+        [$before, $under] = explode("\n## Options\n", self::readme());
+
+        self::assertStringNotContainsString('oink_live_', $before);
+        self::assertStringContainsString("new SendOink('oink_live_...'", $under);
     }
 
     public function test_the_table_has_every_method(): void
@@ -334,20 +412,92 @@ final class ReadmeTest extends TestCase
 
         self::assertCount(8, $table);
         self::assertEquals($methods, $table);
+
+        // And what the page says of the two ways to list.
+        $having = static fn (string $method): array => array_keys(array_filter($methods, static fn (array $of): bool => in_array($method, $of, true)));
+        $names = '((?:`[\w>-]+`(?:, | and )?)+)';
+        [$both, $atOnce] = self::said("/{$names} have both\. {$names} come all at once/");
+        self::assertEqualsCanonicalizing($having('listAll'), self::inCode($both));
+        self::assertEqualsCanonicalizing(array_diff($having('list'), $having('listAll')), self::inCode($atOnce));
     }
 
-    public function test_every_link_is_written_well(): void
+    public function test_the_table_of_options_has_every_one_there_is_and_the_default_it_has(): void
     {
-        preg_match_all('/\]\(([^)]+)\)/', self::readme(), $links);
-        self::assertGreaterThan(8, count($links[1]));
+        $options = [];
 
-        foreach ($links[1] as $link) {
-            match (true) {
-                str_starts_with($link, '#') => self::assertStringContainsString("\n## ".ucfirst(substr($link, 1))."\n", self::readme()),
-                str_contains($link, '://') => self::assertMatchesRegularExpression('~\Ahttps://sendoink\.com(/docs/[a-z-]+)?\z~', $link),
-                default => self::assertFileExists(dirname(__DIR__, 2)."/{$link}"),
+        foreach ((new \ReflectionMethod(SendOink::class, '__construct'))->getParameters() as $parameter) {
+            $default = $parameter->getDefaultValue();
+            $options[$parameter->getName()] = match (true) {
+                $default === null => 'cURL',
+                is_string($default) => "`'{$default}'`",
+                default => "`{$default}`",
             };
         }
+
+        // The key is no option: it comes first, as the page says.
+        self::assertSame('apiKey', array_key_first($options));
+        unset($options['apiKey']);
+
+        self::assertEquals($options, array_map(static fn (array $cells): string => $cells[0], self::table('| Option | Default | What it does |')));
+        // With no client given, it is the one of cURL.
+        self::assertInstanceOf(CurlClient::class, (fn (): HttpClient => $this->transport->http)->call(new SendOink(self::KEY)));
+
+        // The two numbers are taken, or this throws. What is past them is refused.
+        [$least, $most] = array_map(intval(...), self::said('/How many times to try again, from (\d+) to (\d+)\./'));
+        new SendOink(self::KEY, maxRetries: $least);
+        new SendOink(self::KEY, maxRetries: $most);
+        self::thrownBy(fn () => new SendOink(self::KEY, maxRetries: $least - 1));
+        self::thrownBy(fn () => new SendOink(self::KEY, maxRetries: $most + 1));
+    }
+
+    public function test_the_tables_of_errors_have_every_property_every_class_and_every_code_of_its_own(): void
+    {
+        $root = dirname(__DIR__, 2);
+
+        $properties = array_map(static fn (\ReflectionProperty $property): string => $property->getName(), (new \ReflectionClass(SendOinkException::class))->getProperties(\ReflectionProperty::IS_PUBLIC));
+        self::assertEqualsCanonicalizing(['getMessage()', ...$properties], array_keys(self::table('| Property | What it tells you |')));
+
+        $classes = array_map(static fn (string $file): string => basename($file, '.php'), (array) glob("{$root}/src/Exceptions/*.php"));
+        self::assertEqualsCanonicalizing($classes, ['SendOinkException', ...array_keys(self::table('| Class | When |'))]);
+
+        // Those of the API come first in that file, and are in its docs.
+        $parts = explode('// Of what went wrong on this side', (string) file_get_contents("{$root}/src/ErrorCode.php"));
+        self::assertCount(2, $parts);
+        preg_match_all("/ = '(\w+)';/", $parts[1], $codes);
+        [$own] = self::said('/The library\'s own codes are (.*?), and those of `Webhook::verify\(\)`, which start with `webhook_`\./');
+        self::assertEqualsCanonicalizing(array_filter($codes[1], static fn (string $code): bool => ! str_starts_with($code, 'webhook_')), self::inCode($own));
+    }
+
+    /**
+     * The list is closed: a link that is not in it was written wrong, or is one to open before it is added.
+     */
+    public function test_every_link_leads_to_a_place_that_is_known_to_be_there(): void
+    {
+        preg_match_all('/^#+ (.+)$/m', self::page(), $titles);
+        $known = [
+            ...self::ADDRESSES,
+            ...array_map(static fn (string $name): string => "https://sendoink.com/docs/{$name}", self::DOCS),
+            // The headings of the page, by the names that GitHub gives them.
+            ...array_map(static fn (string $title): string => '#'.str_replace(' ', '-', (string) preg_replace('/[^\w -]/', '', strtolower($title))), $titles[1]),
+        ];
+        $files = self::REPOSITORY.'/blob/main/';
+
+        // An address in code is no link.
+        $text = (string) preg_replace('/`[^`\n]*`/', '', self::page());
+        $written = '/(?|\]\(([^)]*)\)|\b(?:href|src|srcset)="([^"]*)")/';
+        preg_match_all($written, $text, $links);
+        self::assertGreaterThan(25, count($links[1]));
+
+        self::assertSame([], array_values(array_filter($links[1], static fn (string $link): bool => match (true) {
+            str_starts_with($link, $files) => ! self::isFile(substr($link, strlen($files))),
+            default => ! in_array($link, $known, true),
+        })));
+
+        // GitHub makes a link of what is written in other ways too, and nothing above looked at those: there are none.
+        $left = (string) preg_replace($written, '', $text);
+        self::assertDoesNotMatchRegularExpression('~://|www\.|\b(?:href|src|srcset)\s*=|^ *\[[^\]]+\]:~im', $left);
+        preg_match_all('/[\w.+-]+@[\w.-]*\w/', $left, $mailboxes);
+        self::assertSame([], array_values(array_diff($mailboxes[0], self::MAILBOXES)));
     }
 
     /**
@@ -372,9 +522,68 @@ final class ReadmeTest extends TestCase
         return $methods;
     }
 
+    /**
+     * Whether the folder has a file by this exact name, which Windows and macOS do not ask for.
+     */
+    private static function isFile(string $path): bool
+    {
+        $path = dirname(__DIR__, 2)."/{$path}";
+
+        return is_file($path) && in_array(basename($path), (array) scandir(dirname($path)), true);
+    }
+
     private static function readme(): string
     {
         return (string) file_get_contents(dirname(__DIR__, 2).'/README.md');
+    }
+
+    /**
+     * The README without its blocks of code.
+     */
+    private static function page(): string
+    {
+        return (string) preg_replace('/^```.*?^```$/ms', '', self::readme());
+    }
+
+    /**
+     * What the one sentence like this one says, whatever line it breaks in.
+     *
+     * @return list<string>
+     */
+    private static function said(string $pattern): array
+    {
+        self::assertSame(1, preg_match_all($pattern, (string) preg_replace('/\s+/', ' ', self::page()), $found, PREG_SET_ORDER), $pattern);
+
+        return array_slice($found[0], 1);
+    }
+
+    /**
+     * @return list<string> What a text has between backticks.
+     */
+    private static function inCode(string $text): array
+    {
+        preg_match_all('/`([^`]+)`/', $text, $found);
+
+        return $found[1];
+    }
+
+    /**
+     * The one table with this heading: the cells of each row, by the code that its first one has.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function table(string $heading): array
+    {
+        $parts = explode("\n{$heading}\n", self::page());
+        self::assertCount(2, $parts, $heading);
+        $rows = [];
+
+        foreach (array_slice(explode("\n", strstr($parts[1], "\n\n", true) ?: $parts[1]), 1) as $row) {
+            $cells = array_map(trim(...), explode('|', trim($row, '|')));
+            $rows[trim((string) array_shift($cells), '`')] = $cells;
+        }
+
+        return $rows;
     }
 
     /**

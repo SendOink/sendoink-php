@@ -22,7 +22,29 @@ final class PackageTest extends TestCase
     public function test_it_needs_php_and_two_of_its_extensions_alone(): void
     {
         self::assertSame(['php' => '^8.2', 'ext-curl' => '*', 'ext-json' => '*'], self::manifest()['require']);
-        self::assertStringContainsString('It needs PHP 8.2 or later with cURL', self::read('README.md'));
+        self::assertStringContainsString(' Requires PHP 8.2 or later with cURL. There are no other dependencies. ', self::prose());
+    }
+
+    public function test_the_versions_the_readme_names_are_those_every_change_is_tested_on(): void
+    {
+        self::assertSame(1, preg_match("/^ +php: \['(.+)'\]$/m", self::read('.github/workflows/test.yml'), $matrix));
+        $versions = explode("', '", $matrix[1]);
+        // The oldest one it installs on is one of them.
+        self::assertSame("^{$versions[0]}", self::manifest()['require']['php']);
+
+        $last = array_pop($versions);
+        self::assertStringContainsString(' Every change is tested on PHP '.implode(', ', $versions)." and {$last}. ", self::prose());
+    }
+
+    public function test_the_commands_of_the_readme_are_there(): void
+    {
+        $manifest = self::manifest();
+
+        self::assertStringContainsString("\n```sh\ncomposer require {$manifest['name']}\n```\n", self::read('README.md'));
+
+        preg_match_all('/`composer ([^`]+)`/', self::read('README.md'), $commands);
+        self::assertGreaterThan(2, count($commands[1]));
+        self::assertSame([], array_diff($commands[1], ['install', ...array_keys($manifest['scripts'])]));
     }
 
     public function test_it_uses_no_extension_it_does_not_ask_for(): void
@@ -90,11 +112,11 @@ final class PackageTest extends TestCase
 
     public function test_every_action_is_githubs_own_and_held_to_a_commit(): void
     {
-        $workflows = (array) glob(dirname(__DIR__, 2).'/.github/workflows/*');
-        self::assertNotEmpty($workflows);
+        $workflows = glob(dirname(__DIR__, 2).'/.github/workflows/*') ?: [];
+        self::assertSame(['release.yml', 'test.yml'], array_map(basename(...), $workflows));
 
         foreach ($workflows as $workflow) {
-            $lines = (string) file_get_contents((string) $workflow);
+            $lines = (string) file_get_contents($workflow);
             preg_match_all('/uses: (.*)/', $lines, $actions);
             self::assertNotEmpty($actions[1]);
 
@@ -102,10 +124,27 @@ final class PackageTest extends TestCase
                 self::assertMatchesRegularExpression('~\Aactions/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+\z~', $action);
             }
 
-            self::assertStringContainsString("\npermissions:\n  contents: read\n\n", $lines);
             self::assertStringNotContainsString('secrets.', $lines);
-            self::assertSame(1, substr_count($lines, 'permissions:'));
+            self::assertStringNotContainsString('pull_request_target', $lines);
         }
+
+        $test = self::read('.github/workflows/test.yml');
+        self::assertStringContainsString("\npermissions:\n  contents: read\n\n", $test);
+        self::assertSame(1, substr_count($test, 'permissions:'));
+    }
+
+    public function test_the_page_of_a_version_is_made_by_a_job_that_only_makes_pages(): void
+    {
+        $workflow = self::read('.github/workflows/release.yml');
+        preg_match_all('/^ +[a-z-]+: (?:read|write)(?:-all)?$/m', $workflow, $permissions);
+        preg_match_all('/run: .*/', $workflow, $commands);
+
+        self::assertStringContainsString("\npermissions: {}\n", $workflow);
+        self::assertSame(['      contents: write'], $permissions[0]);
+        self::assertSame(['run: sh .github/release.sh'], $commands[0]);
+        // Neither a request from outside starts it, nor is there anything in it that a request could take.
+        self::assertDoesNotMatchRegularExpression('/pull_request|id-token|environment:|secrets\./', $workflow);
+        self::assertStringContainsString('gh release create "$tag" --verify-tag ', self::read('.github/release.sh'));
     }
 
     /**
@@ -122,6 +161,14 @@ final class PackageTest extends TestCase
     private static function read(string $file): string
     {
         return (string) file_get_contents(dirname(__DIR__, 2)."/{$file}");
+    }
+
+    /**
+     * The README with each sentence in one line.
+     */
+    private static function prose(): string
+    {
+        return (string) preg_replace('/\s+/', ' ', self::read('README.md'));
     }
 
     /**
