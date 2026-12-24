@@ -183,14 +183,14 @@ final class ErrorsTest extends TestCase
     }
 
     /**
-     * What each method answers, with a hole where something that it needs was.
+     * The answer that each method gets, without one of the things that it needs.
      *
      * @return iterable<string, array{\Closure(SendOink): mixed, array<string, mixed>}>
      */
-    public static function holes(): iterable
+    public static function incomplete(): iterable
     {
         foreach (RequestsTest::calls() as $name => [$call, , , $answer]) {
-            // null for a download, which is bytes and has nothing to look for.
+            // Empty for a download, which is bytes and not JSON.
             $fields = (array) json_decode($answer, true);
 
             foreach (array_intersect(isset($fields['data']) ? ['data', 'has_more'] : ['id'], array_keys($fields)) as $needed) {
@@ -203,7 +203,7 @@ final class ErrorsTest extends TestCase
      * @param  \Closure(SendOink): mixed  $call
      * @param  array<string, mixed>  $answer
      */
-    #[DataProvider('holes')]
+    #[DataProvider('incomplete')]
     public function test_every_method_looks_for_what_it_needs(\Closure $call, array $answer): void
     {
         $http = new FakeHttp(FakeHttp::answer(200, (object) $answer));
