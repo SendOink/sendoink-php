@@ -23,7 +23,7 @@ use SendOink\Resources\Webhooks;
  */
 final class SendOink
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 
     /** The most seconds a try may have. Past it, somebody wrote milliseconds. */
     private const LONGEST_TIMEOUT = 600;
