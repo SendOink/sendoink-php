@@ -33,7 +33,7 @@ final class CurlClient implements HttpClient
         try {
             if (! curl_setopt_array($handle, self::options($request, $headers))) {
                 // Such as a cURL built with no TLS. Without all of them, the request does not leave.
-                throw new NoAnswer('this cURL does not take the settings the library needs', neverLeft: true);
+                throw new NoAnswer('this build of cURL does not support a setting that the library needs', neverLeft: true);
             }
 
             $body = curl_exec($handle);

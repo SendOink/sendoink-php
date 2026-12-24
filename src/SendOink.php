@@ -103,7 +103,7 @@ final class SendOink
      */
     public function __serialize(): never
     {
-        throw self::misconfigured('A SendOink client has your API key in it, and is not serialized. Make it where it is used: in the handle() of a job, not in its constructor.');
+        throw self::misconfigured('A SendOink client holds your API key, so it cannot be serialized. Create it where you use it: in the handle() method of a job, not in its constructor.');
     }
 
     private static function keyInTheEnvironment(): string
@@ -145,7 +145,7 @@ final class SendOink
         $path = '(?::\d{1,5})?(?:/[\x21\x22\x24-\x3e\x40-\x5b\x5d-\x7e]*)?';
 
         if (preg_match('~\Ahttps://(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])'.$path.'\z~i', $address) !== 1 && preg_match('~\Ahttp://(?:(?:[a-z0-9_-]+\.)*localhost|127(?:\.\d{1,3}){3}|\[::1\])'.$path.'\z~i', $address) !== 1) {
-            throw self::misconfigured('baseUrl is an https:// address, such as https://api.sendoink.com, with no user, question mark or hash in it. Only an address of this computer may use http://, since anybody on the way could read your key.');
+            throw self::misconfigured('baseUrl must be an https:// address, such as https://api.sendoink.com, without a user, a question mark or a hash. Only an address of this computer may use http://: over a network, anybody on the way could read your key.');
         }
 
         return rtrim($address, '/');
@@ -153,12 +153,12 @@ final class SendOink
 
     private static function timeoutOf(float $seconds): float
     {
-        return $seconds >= 0.001 && $seconds <= self::LONGEST_TIMEOUT ? $seconds : throw self::misconfigured('timeout is in seconds, up to '.self::LONGEST_TIMEOUT.'.');
+        return $seconds >= 0.001 && $seconds <= self::LONGEST_TIMEOUT ? $seconds : throw self::misconfigured('timeout must be a number of seconds, more than 0 and up to '.self::LONGEST_TIMEOUT.'.');
     }
 
     private static function maxRetriesOf(int $retries): int
     {
-        return $retries >= 0 && $retries <= self::MOST_RETRIES ? $retries : throw self::misconfigured('maxRetries is 0 to '.self::MOST_RETRIES.'.');
+        return $retries >= 0 && $retries <= self::MOST_RETRIES ? $retries : throw self::misconfigured('maxRetries must be a whole number from 0 to '.self::MOST_RETRIES.'.');
     }
 
     private static function misconfigured(string $message): InvalidCallException

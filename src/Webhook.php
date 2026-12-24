@@ -64,7 +64,7 @@ final class Webhook
         [$id, $timestamp, $signatures] = self::signedHeaders($headers);
 
         if (preg_match('/\A\d{1,12}\z/', $timestamp) !== 1 || abs(time() - (int) $timestamp) > self::TOLERANCE) {
-            throw new WebhookException(ErrorCode::WEBHOOK_TIMESTAMP_INVALID, 'The webhook is more than 5 minutes away from now, or its webhook-timestamp is not a time. Check the clock of this server.');
+            throw new WebhookException(ErrorCode::WEBHOOK_TIMESTAMP_INVALID, "The webhook's timestamp is more than 5 minutes off, or it is not a time. Check the clock of this server.");
         }
 
         // The version this library knows. During a rotation there are two signatures, one of each secret.
@@ -76,7 +76,7 @@ final class Webhook
             }
         }
 
-        throw new WebhookException(ErrorCode::WEBHOOK_SIGNATURE_INVALID, 'No signature of the webhook matches. Pass the body exactly as it arrived, and the signing secret of this endpoint.');
+        throw new WebhookException(ErrorCode::WEBHOOK_SIGNATURE_INVALID, "None of the webhook's signatures matches. Pass the body exactly as it arrived, and the signing secret of this endpoint.");
     }
 
     private static function keyOf(#[\SensitiveParameter] string $secret): string
@@ -86,7 +86,7 @@ final class Webhook
         $key = str_starts_with($secret, 'whsec_') ? base64_decode(substr($secret, strlen('whsec_')), true) : false;
 
         if ($key === false || strlen($key) < self::SHORTEST_KEY) {
-            throw new InvalidCallException(ErrorCode::WEBHOOK_SECRET_INVALID, 'The signing secret is not one: it starts with whsec_ and comes with the endpoint, in signing_secret.');
+            throw new InvalidCallException(ErrorCode::WEBHOOK_SECRET_INVALID, 'This is not a signing secret. A signing secret starts with whsec_ and comes with the endpoint, as signing_secret.');
         }
 
         return $key;
@@ -119,7 +119,7 @@ final class Webhook
 
         // A dot is what separates the id, the time and the body in what is signed: with one in the id, they could be cut elsewhere.
         if ($id === '' || str_contains($id, '.') || $timestamp === '' || $signatures === '') {
-            throw new WebhookException(ErrorCode::WEBHOOK_HEADERS_MISSING, 'The request lacks webhook-id, webhook-timestamp or webhook-signature, or its id has a dot, so it is not a webhook of SendOink. The headers go by their names, as getallheaders() gives them.');
+            throw new WebhookException(ErrorCode::WEBHOOK_HEADERS_MISSING, 'The request has no webhook-id, webhook-timestamp or webhook-signature header, or its id has a dot in it, so it did not come from SendOink. Pass the headers by name, as getallheaders() returns them.');
         }
 
         return [$id, $timestamp, $signatures];
@@ -133,7 +133,7 @@ final class Webhook
         $event = json_decode($payload, true);
 
         if (! is_array($event) || ! is_string($event['type'] ?? null) || ! is_array($event['data'] ?? null)) {
-            throw new WebhookException(ErrorCode::WEBHOOK_BODY_INVALID, 'The signature is right, and the body is not an event: {"type", "created_at", "data"}.');
+            throw new WebhookException(ErrorCode::WEBHOOK_BODY_INVALID, 'The signature is valid, but the body is not an event: {"type", "created_at", "data"}.');
         }
 
         /** @var WebhookEvent */

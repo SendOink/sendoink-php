@@ -75,7 +75,7 @@ final class Transport
         if ($idempotencyKey !== null && preg_match('/\A[\x21-\x7e]{1,256}\z/', $idempotencyKey) !== 1) {
             throw new InvalidCallException(
                 ErrorCode::INVALID_REQUEST,
-                'idempotencyKey is 1 to 256 visible ASCII characters, with no spaces. Leave it out to have one made for you.',
+                'idempotencyKey must be 1 to 256 visible ASCII characters, without spaces. Leave it out, and the library makes one.',
             );
         }
 
@@ -153,9 +153,16 @@ final class Transport
             $response = $this->http->send($request);
         } catch (NoAnswer $why) {
             // Not kept as the previous one: what it was thrown with holds the request, and the API key with it.
-            return $why->tookTooLong
-                ? new Failure(ErrorCode::TIMEOUT, "The API gave no whole answer in {$this->timeout} seconds.", neverLeft: $why->neverLeft)
-                : new Failure(ErrorCode::CONNECTION_FAILED, 'The API could not be reached, or stopped answering: '.$this->reasonOf($why).'.', neverLeft: $why->neverLeft);
+            return new Failure(
+                $why->tookTooLong ? ErrorCode::TIMEOUT : ErrorCode::CONNECTION_FAILED,
+                match (true) {
+                    ! $why->tookTooLong => 'Could not reach the API, or the connection was cut: '.$this->reasonOf($why).'.',
+                    // With no number, since a client may give a connection less time than the whole request has.
+                    $why->neverLeft => 'Could not connect to the API in time.',
+                    default => "The API did not send a complete response within {$this->timeout} seconds.",
+                },
+                neverLeft: $why->neverLeft,
+            );
         }
 
         if ($response->status >= 400) {
@@ -165,7 +172,7 @@ final class Transport
         if ($response->status >= 300) {
             return new Failure(
                 ErrorCode::UNEXPECTED_REDIRECT,
-                'The API answered with a redirect, which is not followed: your key would go to another address. Check baseUrl.',
+                'The API responded with a redirect. The library does not follow it, because your key would go to another address. Check baseUrl.',
                 $response->status,
             );
         }
@@ -179,7 +186,7 @@ final class Transport
         if ($response->status < 200 || ! $answer->isIn($given)) {
             return new Failure(
                 ErrorCode::INVALID_RESPONSE,
-                "The answer (status {$response->status}) is not one of the API's. Check baseUrl, and any proxy on the way.",
+                "The response (status {$response->status}) does not come from the SendOink API. Check baseUrl, and any proxy in between.",
                 $response->status,
             );
         }
@@ -199,7 +206,7 @@ final class Transport
 
         return new Failure(
             is_string($code) && preg_match('/\A[a-z0-9_]{1,64}\z/', $code) === 1 ? $code : ErrorCode::HTTP_ERROR,
-            is_string($message) && $message !== '' ? $this->redacted($message) : "The API answered with status {$response->status}, and no reason.",
+            is_string($message) && $message !== '' ? $this->redacted($message) : "The API returned status {$response->status} without an error message.",
             $response->status,
             $this->fieldsIn($error['fields'] ?? null),
             self::secondsIn($response->header('retry-after')),

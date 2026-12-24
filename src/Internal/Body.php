@@ -80,14 +80,14 @@ final class Body
         $headers = is_array($email['headers'] ?? null) ? $email['headers'] : [];
 
         if (array_filter(array_keys($headers), is_int(...)) !== []) {
-            throw self::refused("{$at}headers are by their names: ['X-Entity-Ref-ID' => 'order-1042'].");
+            throw self::refused("{$at}headers must be an array with the header names as keys, such as ['X-Entity-Ref-ID' => 'order-1042'].");
         }
 
         // Among its headers, the names by which the API knows a key. Any other is a header of the email, and goes with it.
         $misplaced = self::given($email, '/^idempotency[-_]?key$/i') ?? self::given($headers, '/^(?:sendoink-|resend-)?idempotency-key$/i');
 
         if ($misplaced !== null) {
-            throw self::refused("{$misplaced} is in the email, where it stops no repeat. It is an argument: {$right}.");
+            throw self::refused("{$misplaced} is inside the email, where it has no effect. Pass it beside the email: {$right}.");
         }
 
         if (is_array($email['headers'] ?? null)) {
@@ -103,7 +103,7 @@ final class Body
 
             // false is a file that could not be read. What passes for base64 and is not one, nobody can tell.
             if ($content !== null && (! is_string($content) || strspn($content, self::BASE64) !== strlen($content))) {
-                throw self::refused("{$at}attachments.{$index}.content is not base64. SendOink\\Attachment::fromFile() and ::fromBytes() write it for you.");
+                throw self::refused("{$at}attachments.{$index}.content is not base64. SendOink\\Attachment::fromFile() and ::fromBytes() encode it for you.");
             }
         }
 
@@ -126,7 +126,7 @@ final class Body
             }
 
             if (array_filter(array_keys($list), is_string(...)) !== []) {
-                throw self::refused("{$at}{$name} is a list, with no names for keys: {$example}.");
+                throw self::refused("{$at}{$name} must be a list, such as {$example}.");
             }
 
             $fields[$name] = array_values($list);
@@ -142,7 +142,7 @@ final class Body
     private static function named(#[\SensitiveParameter] array $fields): array
     {
         if ($fields !== [] && array_is_list($fields)) {
-            throw self::refused("Expected the fields by their names, such as ['name' => ...], and got a list.");
+            throw self::refused("Expected an array with the field names as keys, such as ['name' => ...], but got a list.");
         }
 
         return $fields;

@@ -417,7 +417,7 @@ final class ReadmeTest extends TestCase
             self::assertSame([204, '', 'Bounced: leo@example.com'.PHP_EOL], $answer($secret, $body, $body));
             self::assertSame([204, '', 'Email one in inbox two'.PHP_EOL], $answer($secret, $received, $received));
 
-            foreach ([[401, $secret, 'No signature of the webhook matches.'], [500, null, 'The signing secret is not one'], [500, 'not a secret', 'The signing secret is not one']] as [$status, $given, $why]) {
+            foreach ([[401, $secret, "None of the webhook's signatures matches."], [500, null, 'This is not a signing secret.'], [500, 'not a secret', 'This is not a signing secret.']] as [$status, $given, $why]) {
                 [$got, $page, $logged] = $answer($given, $body, $status === 401 ? "{$body} " : $body);
 
                 self::assertSame([$status, ''], [$got, $page]);

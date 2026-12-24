@@ -43,7 +43,7 @@ final class Path
     private static function segment(string|int $value): string
     {
         if (is_int($value) ? $value < 0 : in_array($value, ['', '.', '..'], true)) {
-            throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "Expected an id, and got \"{$value}\".");
+            throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "Expected an id, but got \"{$value}\".");
         }
 
         return rawurlencode((string) $value);

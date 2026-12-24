@@ -24,6 +24,14 @@ final class WebhookTest extends TestCase
 
     private const NOW = 1_798_000_000;
 
+    /** What each refusal says, and with it what to do. */
+    private const SAID = [
+        ErrorCode::WEBHOOK_HEADERS_MISSING => 'The request has no webhook-id, webhook-timestamp or webhook-signature header, or its id has a dot in it, so it did not come from SendOink. Pass the headers by name, as getallheaders() returns them.',
+        ErrorCode::WEBHOOK_TIMESTAMP_INVALID => "The webhook's timestamp is more than 5 minutes off, or it is not a time. Check the clock of this server.",
+        ErrorCode::WEBHOOK_SIGNATURE_INVALID => "None of the webhook's signatures matches. Pass the body exactly as it arrived, and the signing secret of this endpoint.",
+        ErrorCode::WEBHOOK_BODY_INVALID => 'The signature is valid, but the body is not an event: {"type", "created_at", "data"}.',
+    ];
+
     private const BODY = '{"type":"email.delivered","created_at":"2026-12-23T12:00:00.000Z","data":{"email_id":"019b","to":["leo@example.com"],"subject":"Olá 🐷","tags":{}}}';
 
     protected function setUp(): void
@@ -197,10 +205,8 @@ final class WebhookTest extends TestCase
 
             self::assertInstanceOf(InvalidCallException::class, $exception);
             self::assertSame(ErrorCode::WEBHOOK_SECRET_INVALID, $exception->errorCode);
-
-            if (strlen($secret) > 6) {
-                self::assertStringNotContainsString(substr($secret, 6), $exception->getMessage());
-            }
+            // Not what was given: it may be another secret, or one with a letter too few.
+            self::assertSame('This is not a signing secret. A signing secret starts with whsec_ and comes with the endpoint, as signing_secret.', $exception->getMessage());
         }
 
         self::assertSame(self::EVENT, Webhook::verify(self::BODY, self::headers(), ' '.self::SECRET."\r\n")['id']);
@@ -222,7 +228,7 @@ final class WebhookTest extends TestCase
     {
         $exception = self::thrownBy($call);
 
-        self::assertSame($code, $exception->errorCode);
+        self::assertSame([$code, self::SAID[$code]], [$exception->errorCode, $exception->getMessage()]);
         self::assertInstanceOf(WebhookException::class, $exception);
         self::assertInstanceOf(SendOinkException::class, $exception);
     }

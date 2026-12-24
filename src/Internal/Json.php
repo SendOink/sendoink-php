@@ -23,19 +23,19 @@ final class Json
      */
     public static function plain(#[\SensitiveParameter] mixed $value, string $path = '', int $depth = 0): mixed
     {
-        $name = $path === '' ? 'What you gave' : $path;
+        $name = $path === '' ? 'What you passed' : $path;
 
         if ($depth > self::DEEPEST) {
-            throw self::refused("{$name} is nested too deep, or holds itself.");
+            throw self::refused("{$name} is nested too deeply, or contains itself.");
         }
 
         return match (true) {
-            is_string($value) => preg_match('//u', $value) === 1 ? $value : throw self::refused("{$name} is not valid UTF-8, and JSON holds nothing else. Convert a text with mb_convert_encoding(), and give a file with SendOink\\Attachment."),
+            is_string($value) => preg_match('//u', $value) === 1 ? $value : throw self::refused("{$name} is not valid UTF-8, the only text that JSON can hold. Convert it with mb_convert_encoding(). If it is a file, attach it with SendOink\\Attachment."),
             is_array($value) => self::each($value, $path, $depth),
             is_object($value) => self::fromObject($value, $name, $path, $depth),
-            is_float($value) && ! is_finite($value) => throw self::refused("{$name} is not a finite number, and JSON has no other."),
+            is_float($value) && ! is_finite($value) => throw self::refused("{$name} is not a finite number, so JSON cannot hold it."),
             $value === null, is_scalar($value) => $value,
-            default => throw self::refused("{$name} is of the type ".get_debug_type($value).', which JSON cannot hold. Read it first.'),
+            default => throw self::refused("{$name} is a value of type ".get_debug_type($value).', which JSON cannot hold. Read it first, with stream_get_contents(). If it is a file to attach, use SendOink\\Attachment.'),
         };
     }
 
@@ -76,7 +76,7 @@ final class Json
 
         foreach ($values as $key => $value) {
             if (is_string($key) && preg_match('//u', $key) !== 1) {
-                throw self::refused(($path === '' ? 'What you gave' : $path).' has a key that is not valid UTF-8.');
+                throw self::refused(($path === '' ? 'What you passed' : $path).' has a key that is not valid UTF-8.');
             }
 
             $plain[$key] = self::plain($value, $path === '' ? (string) $key : "{$path}.{$key}", $depth + 1);
@@ -102,7 +102,7 @@ final class Json
             // Such as a view or an HtmlString of Laravel's, which are their HTML.
             $value instanceof \Stringable => self::plain((string) $value, $path, $depth + 1),
             self::isSeenWhole($value) => self::each(get_object_vars($value), $path, $depth) ?: new \stdClass,
-            default => throw self::refused("{$name} is of the type ".get_debug_type($value).', and what it holds would be lost. Give an array or a text made from it.'),
+            default => throw self::refused("{$name} is a value of type ".get_debug_type($value).', and JSON would lose what it holds. Pass an array or a string made from it.'),
         };
     }
 

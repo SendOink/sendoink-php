@@ -111,7 +111,7 @@ final class Emails
     {
         /** @var array{data: list<AcceptedEmail>} */
         return $this->transport->send(
-            static fn (): array => ['/emails/batch', Body::emails($emails, 'emails->batch($emails, idempotencyKey: ...), one for all of them')],
+            static fn (): array => ['/emails/batch', Body::emails($emails, 'emails->batch($emails, idempotencyKey: ...), one key for all of them')],
             Answer::Items,
             $idempotencyKey,
         );

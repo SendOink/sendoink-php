@@ -34,7 +34,7 @@ final class Pages
 
             // Without a new place to go on from, it would ask for the same page for ever.
             if ($page['has_more'] && ($last === null || $last === $after)) {
-                throw new TransportException(ErrorCode::INVALID_RESPONSE, 'The API said there is another page, and gave nothing to ask for it with.');
+                throw new TransportException(ErrorCode::INVALID_RESPONSE, 'The API said that there is another page, but gave no id to request it with.');
             }
 
             $after = $last;

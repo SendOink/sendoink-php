@@ -112,7 +112,10 @@ final class RetriesTest extends TestCase
 
             self::assertCount(3, $http->requests);
             self::assertFalse($exception->outcomeUnknown);
-            self::assertSame($tookTooLong ? ErrorCode::TIMEOUT : ErrorCode::CONNECTION_FAILED, $exception->errorCode);
+            self::assertSame(
+                $tookTooLong ? [ErrorCode::TIMEOUT, 'Could not connect to the API in time.'] : [ErrorCode::CONNECTION_FAILED, 'Could not reach the API, or the connection was cut: Could not connect.'],
+                [$exception->errorCode, $exception->getMessage()],
+            );
         }
     }
 
@@ -231,6 +234,7 @@ final class RetriesTest extends TestCase
             $exception = self::thrownBy(fn () => $send($this->clientWith($http), $key));
 
             self::assertSame(ErrorCode::INVALID_REQUEST, $exception->errorCode);
+            self::assertSame('idempotencyKey must be 1 to 256 visible ASCII characters, without spaces. Leave it out, and the library makes one.', $exception->getMessage());
             self::assertSame([], $http->requests);
         }
     }

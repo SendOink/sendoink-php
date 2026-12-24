@@ -32,7 +32,7 @@ final class Attachment
         $bytes = is_file($path) ? @file_get_contents($path) : false;
 
         if ($bytes === false) {
-            throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "The file to attach cannot be read: {$path}");
+            throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "Could not read the file to attach: {$path}");
         }
 
         return self::fromBytes($bytes, $filename ?? basename($path), $contentType, $contentId);

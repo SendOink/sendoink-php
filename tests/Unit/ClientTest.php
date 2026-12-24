@@ -66,7 +66,7 @@ final class ClientTest extends TestCase
         $exception = self::thrownBy(fn () => new SendOink);
 
         self::assertInstanceOf(InvalidCallException::class, $exception);
-        self::assertStringContainsString('SENDOINK_API_KEY', $exception->getMessage());
+        self::assertSame('There is no API key. Pass it to new SendOink(), or set SENDOINK_API_KEY. Keys are made in the dashboard, under API keys.', $exception->getMessage());
     }
 
     public function test_a_key_that_would_write_headers_of_its_own_is_refused_and_not_repeated(): void
@@ -118,8 +118,8 @@ final class ClientTest extends TestCase
             $exception = self::thrownBy(fn () => new SendOink(self::KEY, $address));
 
             self::assertSame(ErrorCode::INVALID_CONFIGURATION, $exception->errorCode, $address);
-            self::assertStringContainsString('baseUrl is an https:// address', $exception->getMessage());
-            self::assertStringNotContainsString('password', $exception->getMessage());
+            // Not what was given, which may have a password in it.
+            self::assertSame('baseUrl must be an https:// address, such as https://api.sendoink.com, without a user, a question mark or a hash. Only an address of this computer may use http://: over a network, anybody on the way could read your key.', $exception->getMessage());
         }
     }
 
@@ -127,13 +127,13 @@ final class ClientTest extends TestCase
     {
         // Milliseconds among them, as other libraries count.
         foreach ([0, -1, 0.0009, 600.1, 30_000, INF, -INF, NAN] as $timeout) {
-            self::assertStringContainsString('timeout is in seconds', self::thrownBy(fn () => new SendOink(self::KEY, timeout: $timeout))->getMessage());
-            self::assertStringContainsString('timeout is in seconds', self::thrownBy(fn () => (new SendOink(self::KEY))->with(timeout: $timeout))->getMessage());
+            self::assertSame('timeout must be a number of seconds, more than 0 and up to 600.', self::thrownBy(fn () => new SendOink(self::KEY, timeout: $timeout))->getMessage());
+            self::assertSame('timeout must be a number of seconds, more than 0 and up to 600.', self::thrownBy(fn () => (new SendOink(self::KEY))->with(timeout: $timeout))->getMessage());
         }
 
         foreach ([-1, 11, PHP_INT_MAX] as $maxRetries) {
-            self::assertStringContainsString('maxRetries is 0 to 10', self::thrownBy(fn () => new SendOink(self::KEY, maxRetries: $maxRetries))->getMessage());
-            self::assertStringContainsString('maxRetries is 0 to 10', self::thrownBy(fn () => (new SendOink(self::KEY))->with(maxRetries: $maxRetries))->getMessage());
+            self::assertSame('maxRetries must be a whole number from 0 to 10.', self::thrownBy(fn () => new SendOink(self::KEY, maxRetries: $maxRetries))->getMessage());
+            self::assertSame('maxRetries must be a whole number from 0 to 10.', self::thrownBy(fn () => (new SendOink(self::KEY))->with(maxRetries: $maxRetries))->getMessage());
         }
     }
 
@@ -198,8 +198,9 @@ final class ClientTest extends TestCase
             }
         }
 
-        self::assertStringContainsString('in the handle() of a job', self::thrownBy(fn () => serialize($client))->getMessage());
-        self::assertStringContainsString('in the handle() of a job', self::thrownBy(fn () => serialize(['job' => ['client' => $client]]))->getMessage());
+        foreach ([$client, ['job' => ['client' => $client]]] as $given) {
+            self::assertSame('A SendOink client holds your API key, so it cannot be serialized. Create it where you use it: in the handle() method of a job, not in its constructor.', self::thrownBy(fn () => serialize($given))->getMessage());
+        }
     }
 
     /**

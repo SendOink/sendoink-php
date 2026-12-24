@@ -127,36 +127,42 @@ final class BodiesTest extends TestCase
      */
     public static function refused(): iterable
     {
-        yield 'a protected field' => [['template' => ['id' => 'x', 'variables' => ['order' => new SecretiveOrder]]], 'template.variables.order is of the type SendOink\Tests\Unit\SecretiveOrder'];
-        yield 'a private field' => [['x' => new PrivateOrder], 'x is of the type SendOink\Tests\Unit\PrivateOrder'];
-        yield 'a private field of a parent' => [['x' => new ChildOfPrivateOrder], 'x is of the type SendOink\Tests\Unit\ChildOfPrivateOrder'];
-        yield 'an object that shows nothing' => [['x' => new EmptyOrder], 'x is of the type SendOink\Tests\Unit\EmptyOrder'];
-        yield 'a function' => [['html' => fn () => '<p>Hi</p>'], 'html is of the type Closure'];
-        yield 'a generator' => [['to' => (fn () => yield 'a@example.com')()], 'to is of the type Generator'];
-        yield 'an iterator' => [['to' => new \ArrayObject(['a@example.com'])], 'to is of the type ArrayObject'];
+        $lost = ', and JSON would lose what it holds. Pass an array or a string made from it.';
+        $noNumber = ' is not a finite number, so JSON cannot hold it.';
+        $noText = ' is not valid UTF-8, the only text that JSON can hold. Convert it with mb_convert_encoding(). If it is a file, attach it with SendOink\Attachment.';
+        $noBase64 = ' is not base64. SendOink\Attachment::fromFile() and ::fromBytes() encode it for you.';
+        $addresses = " must be a list, such as ['Leo Martins <leo@example.com>', 'ana@example.com'].";
+
+        yield 'a protected field' => [['template' => ['id' => 'x', 'variables' => ['order' => new SecretiveOrder]]], "template.variables.order is a value of type SendOink\Tests\Unit\SecretiveOrder{$lost}"];
+        yield 'a private field' => [['x' => new PrivateOrder], "x is a value of type SendOink\Tests\Unit\PrivateOrder{$lost}"];
+        yield 'a private field of a parent' => [['x' => new ChildOfPrivateOrder], "x is a value of type SendOink\Tests\Unit\ChildOfPrivateOrder{$lost}"];
+        yield 'an object that shows nothing' => [['x' => new EmptyOrder], "x is a value of type SendOink\Tests\Unit\EmptyOrder{$lost}"];
+        yield 'a function' => [['html' => fn () => '<p>Hi</p>'], "html is a value of type Closure{$lost}"];
+        yield 'a generator' => [['to' => (fn () => yield 'a@example.com')()], "to is a value of type Generator{$lost}"];
+        yield 'an iterator' => [['to' => new \ArrayObject(['a@example.com'])], "to is a value of type ArrayObject{$lost}"];
         yield 'an iterator that shows some of what it holds' => [['to' => new class(['a@example.com']) extends \ArrayObject
         {
             public string $list = 'customers';
-        }], 'to is of the type ArrayObject@anonymous'];
-        yield 'an enum with no value' => [['x' => Side::Left], 'x is of the type SendOink\Tests\Unit\Side'];
-        yield 'an upload, whose path may pass for base64' => [['attachments' => [['filename' => 'a.pdf', 'content' => new \SplFileInfo('/tmp/phpAbCd')]]], 'attachments.0.content is a file. Attach it with SendOink\Attachment::fromFile('];
-        yield 'an open file' => [['attachments' => [['filename' => 'a.pdf', 'content' => fopen('php://memory', 'r')]]], 'attachments.0.content is of the type resource (stream)'];
-        yield 'not a number' => [['template' => ['id' => 'x', 'variables' => ['TOTAL' => NAN]]], 'template.variables.TOTAL is not a finite number'];
-        yield 'infinity' => [['x' => [1, INF]], 'x.1 is not a finite number'];
-        yield 'a text in Latin-1' => [['subject' => "Ol\xe1"], 'subject is not valid UTF-8'];
-        yield 'half of a character' => [['text' => substr('Olá', 0, 3)], 'text is not valid UTF-8'];
-        yield 'a name in Latin-1' => [['headers' => ["X-Ol\xe1" => 'x']], 'headers has a key that is not valid UTF-8'];
-        yield 'what it writes itself as' => [['html' => new View("\xff")], 'html is not valid UTF-8'];
-        yield 'the bytes of a file' => [['attachments' => [['filename' => 'a.png', 'content' => "\x89PNG\r\n\x1a\n"]]], 'attachments.0.content is not valid UTF-8'];
-        yield 'a text in the place of base64' => [['attachments' => [['filename' => 'a.csv', 'content' => 'name;total']]], 'attachments.0.content is not base64'];
-        yield 'a data address' => [['attachments' => [['filename' => 'a.png', 'content' => 'data:image/png;base64,aGk=']]], 'attachments.0.content is not base64'];
-        yield 'a file that could not be read' => [['attachments' => [['filename' => 'a.png', 'content' => 'aGk='], ['filename' => 'b.png', 'content' => false]]], 'attachments.1.content is not base64'];
-        yield 'the fields as a list' => [['a@acme.com', 'b@example.com'], 'Expected the fields by their names'];
-        yield 'an address with its name for a key' => [['to' => ['leo@example.com' => 'Leo']], "to is a list, with no names for keys: ['Leo Martins <leo@example.com>', 'ana@example.com']."];
-        yield 'an address in parts' => [['cc' => ['email' => 'leo@example.com', 'name' => 'Leo']], 'cc is a list'];
-        yield 'one attachment, and not a list of them' => [['attachments' => Attachment::fromBytes('hi', 'a.txt')], "attachments is a list, with no names for keys: [SendOink\Attachment::fromFile('invoice.pdf')]."];
-        yield 'tags by their names' => [['tags' => ['order' => '1042']], "tags is a list, with no names for keys: [['name' => 'order', 'value' => '1042']]."];
-        yield 'headers as lines' => [['headers' => ['X-Order: 1042']], "headers are by their names: ['X-Entity-Ref-ID' => 'order-1042']."];
+        }], "to is a value of type ArrayObject@anonymous{$lost}"];
+        yield 'an enum with no value' => [['x' => Side::Left], "x is a value of type SendOink\Tests\Unit\Side{$lost}"];
+        yield 'an upload, whose path may pass for base64' => [['attachments' => [['filename' => 'a.pdf', 'content' => new \SplFileInfo('/tmp/phpAbCd')]]], 'attachments.0.content is a file. Attach it with SendOink\Attachment::fromFile($file->getPathname(), $filename).'];
+        yield 'an open file' => [['attachments' => [['filename' => 'a.pdf', 'content' => fopen('php://memory', 'r')]]], 'attachments.0.content is a value of type resource (stream), which JSON cannot hold. Read it first, with stream_get_contents(). If it is a file to attach, use SendOink\Attachment.'];
+        yield 'not a number' => [['template' => ['id' => 'x', 'variables' => ['TOTAL' => NAN]]], "template.variables.TOTAL{$noNumber}"];
+        yield 'infinity' => [['x' => [1, INF]], "x.1{$noNumber}"];
+        yield 'a text in Latin-1' => [['subject' => "Ol\xe1"], "subject{$noText}"];
+        yield 'half of a character' => [['text' => substr('Olá', 0, 3)], "text{$noText}"];
+        yield 'a name in Latin-1' => [['headers' => ["X-Ol\xe1" => 'x']], 'headers has a key that is not valid UTF-8.'];
+        yield 'what it writes itself as' => [['html' => new View("\xff")], "html{$noText}"];
+        yield 'the bytes of a file' => [['attachments' => [['filename' => 'a.png', 'content' => "\x89PNG\r\n\x1a\n"]]], "attachments.0.content{$noText}"];
+        yield 'a text in the place of base64' => [['attachments' => [['filename' => 'a.csv', 'content' => 'name;total']]], "attachments.0.content{$noBase64}"];
+        yield 'a data address' => [['attachments' => [['filename' => 'a.png', 'content' => 'data:image/png;base64,aGk=']]], "attachments.0.content{$noBase64}"];
+        yield 'a file that could not be read' => [['attachments' => [['filename' => 'a.png', 'content' => 'aGk='], ['filename' => 'b.png', 'content' => false]]], "attachments.1.content{$noBase64}"];
+        yield 'the fields as a list' => [['a@acme.com', 'b@example.com'], "Expected an array with the field names as keys, such as ['name' => ...], but got a list."];
+        yield 'an address with its name for a key' => [['to' => ['leo@example.com' => 'Leo']], "to{$addresses}"];
+        yield 'an address in parts' => [['cc' => ['email' => 'leo@example.com', 'name' => 'Leo']], "cc{$addresses}"];
+        yield 'one attachment, and not a list of them' => [['attachments' => Attachment::fromBytes('hi', 'a.txt')], "attachments must be a list, such as [SendOink\Attachment::fromFile('invoice.pdf')]."];
+        yield 'tags by their names' => [['tags' => ['order' => '1042']], "tags must be a list, such as [['name' => 'order', 'value' => '1042']]."];
+        yield 'headers as lines' => [['headers' => ['X-Order: 1042']], "headers must be an array with the header names as keys, such as ['X-Entity-Ref-ID' => 'order-1042']."];
     }
 
     /**
@@ -175,13 +181,27 @@ final class BodiesTest extends TestCase
 
             self::assertInstanceOf(InvalidCallException::class, $exception);
             self::assertSame(ErrorCode::INVALID_REQUEST, $exception->errorCode);
-            self::assertStringStartsWith($message, $exception->getMessage());
+            self::assertSame($message, $exception->getMessage());
             self::assertSame([], $http->requests);
 
             // In a batch, with the place of the email.
             $batch = self::thrownBy(fn () => $this->clientWith($http)->emails->batch([self::EMAIL, $given])); // @phpstan-ignore argument.type
-            self::assertStringStartsWith(array_is_list($email) ? $message : "1.{$message}", $batch->getMessage());
+            self::assertSame(array_is_list($email) ? $message : "1.{$message}", $batch->getMessage());
         }
+    }
+
+    public function test_the_name_of_a_field_is_text_too(): void
+    {
+        $client = $this->clientWith(new FakeHttp(FakeHttp::answer(200, ['id' => self::ID, 'data' => []])));
+        $email = ["Ol\xe1" => 'x'] + self::EMAIL;
+
+        // @phpstan-ignore argument.type
+        self::assertSame('What you passed has a key that is not valid UTF-8.', self::thrownBy(fn () => $client->emails->send($email))->getMessage());
+        // @phpstan-ignore argument.type
+        self::assertSame('1 has a key that is not valid UTF-8.', self::thrownBy(fn () => $client->emails->batch([self::EMAIL, $email]))->getMessage());
+        // One with no name at all has none to say.
+        // @phpstan-ignore argument.type
+        self::assertSame('What you passed is not a finite number, so JSON cannot hold it.', self::thrownBy(fn () => $client->emails->send(['' => NAN] + self::EMAIL))->getMessage());
     }
 
     public function test_an_array_that_holds_itself_ends(): void
@@ -189,7 +209,7 @@ final class BodiesTest extends TestCase
         $email = ['headers' => []];
         $email['headers']['again'] = &$email;
 
-        self::assertStringContainsString('nested too deep, or holds itself', self::thrownBy(fn () => $this->written($email))->getMessage());
+        self::assertSame(str_repeat('headers.again.', 32).'headers is nested too deeply, or contains itself.', self::thrownBy(fn () => $this->written($email))->getMessage());
 
         // 60 deep is not.
         $deep = 'x';
@@ -239,11 +259,11 @@ final class BodiesTest extends TestCase
         $client = $this->clientWith(new FakeHttp(FakeHttp::answer(200, ['id' => self::ID, 'data' => []])));
 
         // @phpstan-ignore argument.type
-        self::assertSame("{$name} is in the email, where it stops no repeat. It is an argument: emails->send(\$email, idempotencyKey: ...).", self::thrownBy(fn () => $client->emails->send($email))->getMessage());
+        self::assertSame("{$name} is inside the email, where it has no effect. Pass it beside the email: emails->send(\$email, idempotencyKey: ...).", self::thrownBy(fn () => $client->emails->send($email))->getMessage());
         // @phpstan-ignore argument.type
-        self::assertSame("{$name} is in the email, where it stops no repeat. It is an argument: emails->batch(\$emails, idempotencyKey: ...), one for all of them.", self::thrownBy(fn () => $client->emails->batch([self::EMAIL, $email]))->getMessage());
+        self::assertSame("{$name} is inside the email, where it has no effect. Pass it beside the email: emails->batch(\$emails, idempotencyKey: ...), one key for all of them.", self::thrownBy(fn () => $client->emails->batch([self::EMAIL, $email]))->getMessage());
         // @phpstan-ignore argument.type
-        self::assertSame("{$name} is in the email, where it stops no repeat. It is an argument: inboxes->messages->reply(\$inboxId, \$messageId, \$reply, idempotencyKey: ...).", self::thrownBy(fn () => $client->inboxes->messages->reply(self::ID, self::ID, $misplaced + ['text' => 'Hi']))->getMessage());
+        self::assertSame("{$name} is inside the email, where it has no effect. Pass it beside the email: inboxes->messages->reply(\$inboxId, \$messageId, \$reply, idempotencyKey: ...).", self::thrownBy(fn () => $client->inboxes->messages->reply(self::ID, self::ID, $misplaced + ['text' => 'Hi']))->getMessage());
     }
 
     public function test_a_header_of_the_email_that_only_looks_like_one_goes(): void
@@ -258,7 +278,7 @@ final class BodiesTest extends TestCase
 
         foreach ([self::EMAIL, ['x' => self::EMAIL], ['a@example.com'], [self::EMAIL, null]] as $wrong) {
             // @phpstan-ignore argument.type
-            self::assertStringStartsWith('Expected a list of emails', self::thrownBy(fn () => $client->emails->batch($wrong))->getMessage());
+            self::assertSame("Expected a list of emails: [['from' => ..., 'to' => ...], ...].", self::thrownBy(fn () => $client->emails->batch($wrong))->getMessage());
         }
 
         $client->emails->batch([3 => ['to' => 'a@example.com', 'headers' => []], 9 => ['to' => [7 => 'b@example.com']]]);
@@ -343,7 +363,7 @@ final class BodiesTest extends TestCase
 
                 $given = fn () => $resource->{$method}(...$arguments);
                 $exception = self::thrownBy(fn () => str_contains($name, 'listAll') ? iterator_to_array($given()) : $given());
-                self::assertSame("Expected an id, and got \"{$id}\".", $exception->getMessage(), $line);
+                self::assertSame("Expected an id, but got \"{$id}\".", $exception->getMessage(), $line);
             }
         }
 

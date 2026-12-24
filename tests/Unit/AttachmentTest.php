@@ -90,7 +90,7 @@ final class AttachmentTest extends TestCase
 
             self::assertInstanceOf(InvalidCallException::class, $exception);
             self::assertSame(ErrorCode::INVALID_REQUEST, $exception->errorCode);
-            self::assertSame("The file to attach cannot be read: {$path}", $exception->getMessage());
+            self::assertSame("Could not read the file to attach: {$path}", $exception->getMessage());
         }
     }
 }

@@ -69,7 +69,7 @@ final class ErrorsTest extends TestCase
 
         self::assertInstanceOf(ApiException::class, $exception);
         self::assertSame(ErrorCode::HTTP_ERROR, $exception->errorCode);
-        self::assertSame("The API answered with status {$status}, and no reason.", $exception->getMessage());
+        self::assertSame("The API returned status {$status} without an error message.", $exception->getMessage());
         self::assertSame($status, $exception->status);
         self::assertSame([], $exception->fields);
     }
@@ -122,14 +122,14 @@ final class ErrorsTest extends TestCase
 
         self::assertSame('No such key: [redacted].', $refused->getMessage());
         self::assertSame(['[redacted]' => ['No such key: [redacted].', '["[redacted]"]']], $refused->fields);
-        self::assertSame('The API could not be reached, or stopped answering: No such key: [redacted].', $lost->getMessage());
+        self::assertSame('Could not reach the API, or the connection was cut: No such key: [redacted].', $lost->getMessage());
     }
 
     public function test_a_failure_with_nothing_to_say_says_so(): void
     {
         $exception = self::thrownBy(fn () => $this->clientWith(new FakeHttp(new NoAnswer('')))->emails->get(self::ID));
 
-        self::assertSame('The API could not be reached, or stopped answering: no reason given.', $exception->getMessage());
+        self::assertSame('Could not reach the API, or the connection was cut: no reason given.', $exception->getMessage());
     }
 
     /**
@@ -154,6 +154,7 @@ final class ErrorsTest extends TestCase
 
         self::assertInstanceOf(TransportException::class, $exception);
         self::assertSame(ErrorCode::INVALID_RESPONSE, $exception->errorCode);
+        self::assertSame('The response (status 200) does not come from the SendOink API. Check baseUrl, and any proxy in between.', $exception->getMessage());
         self::assertSame(200, $exception->status);
         self::assertTrue($exception->outcomeUnknown);
     }

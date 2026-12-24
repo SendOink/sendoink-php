@@ -78,6 +78,7 @@ final class PagesTest extends TestCase
             $exception = self::thrownBy(fn () => iterator_to_array($listAll($this->clientWith($http))));
 
             self::assertSame(ErrorCode::INVALID_RESPONSE, $exception->errorCode, $name);
+            self::assertSame('The API said that there is another page, but gave no id to request it with.', $exception->getMessage(), $name);
             self::assertCount($requests, $http->requests, $name);
         }
     }

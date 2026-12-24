@@ -29,6 +29,7 @@ final class CurlClientTest extends TestCase
             $exception = self::thrownBy(fn () => $client->emails->send(self::EMAIL));
 
             self::assertSame(ErrorCode::UNEXPECTED_REDIRECT, $exception->errorCode);
+            self::assertSame('The API responded with a redirect. The library does not follow it, because your key would go to another address. Check baseUrl.', $exception->getMessage());
             self::assertSame($status, $exception->status);
             self::assertCount(1, $this->api()->seen());
             self::assertCount(0, $this->api()->seen('elsewhere'));
@@ -69,7 +70,7 @@ final class CurlClientTest extends TestCase
             (new CurlClient)->send(new Request('GET', $address, [], null, 2, true));
             self::fail('It left.');
         } catch (NoAnswer $why) {
-            self::assertSame('this cURL does not take the settings the library needs', $why->getMessage());
+            self::assertSame('this build of cURL does not support a setting that the library needs', $why->getMessage());
             self::assertTrue($why->neverLeft);
         }
 
@@ -145,7 +146,7 @@ final class CurlClientTest extends TestCase
 
             self::assertInstanceOf(TransportException::class, $exception);
             self::assertSame(ErrorCode::CONNECTION_FAILED, $exception->errorCode);
-            self::assertStringStartsWith('The API could not be reached, or stopped answering: ', $exception->getMessage());
+            self::assertStringStartsWith('Could not reach the API, or the connection was cut: ', $exception->getMessage());
             self::assertFalse($exception->outcomeUnknown);
         }
     }
@@ -158,10 +159,27 @@ final class CurlClientTest extends TestCase
             $exception = self::thrownBy(fn () => $client->emails->send(self::EMAIL));
 
             self::assertSame(ErrorCode::TIMEOUT, $exception->errorCode);
-            self::assertSame('The API gave no whole answer in 0.3 seconds.', $exception->getMessage());
+            self::assertSame('The API did not send a complete response within 0.3 seconds.', $exception->getMessage());
             self::assertTrue($exception->outcomeUnknown);
             self::assertEqualsWithDelta(0.3, (hrtime(true) - $start) / 1e9, 0.25);
         }
+    }
+
+    public function test_a_connection_that_does_not_open_in_time_is_told_from_an_answer_that_does_not_come(): void
+    {
+        // The system takes the connection, and nobody ever says a word of TLS.
+        $silent = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($silent);
+
+        try {
+            $exception = self::thrownBy(fn () => (new SendOink(self::KEY, 'https://'.stream_socket_get_name($silent, false), timeout: 0.3, maxRetries: 0))->emails->send(self::EMAIL));
+        } finally {
+            fclose($silent);
+        }
+
+        self::assertSame(ErrorCode::TIMEOUT, $exception->errorCode);
+        self::assertSame('Could not connect to the API in time.', $exception->getMessage());
+        self::assertFalse($exception->outcomeUnknown);
     }
 
     public function test_an_answer_cut_in_the_middle_is_none(): void
@@ -258,7 +276,7 @@ final class CurlClientTest extends TestCase
             $exception = self::thrownBy(fn () => (new SendOink(self::KEY, $address, timeout: 10, maxRetries: 0))->emails->send(self::EMAIL));
 
             self::assertSame(ErrorCode::CONNECTION_FAILED, $exception->errorCode);
-            self::assertStringContainsString('set openssl.cafile in php.ini', $exception->getMessage());
+            self::assertStringEndsWith('. If this computer knows no certificate authorities, set openssl.cafile in php.ini to a file with them.', $exception->getMessage());
             self::assertFalse($exception->outcomeUnknown);
             self::assertSame([], $api->seen());
 
@@ -456,7 +474,7 @@ final class CurlClientTest extends TestCase
 
         self::assertSame([['id' => 'from the signal']], $fromTheSignal);
         self::assertSame(ErrorCode::TIMEOUT, $exception->errorCode);
-        self::assertSame('The API gave no whole answer in 1.5 seconds.', $exception->getMessage());
+        self::assertSame('The API did not send a complete response within 1.5 seconds.', $exception->getMessage());
     }
 
     /**
