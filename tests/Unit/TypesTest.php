@@ -12,26 +12,33 @@ use SendOink\Tests\TestCase;
 
 final class TypesTest extends TestCase
 {
+    /** One that has everything an email may have. */
     private const TEST_EMAIL = [
         'id' => self::ID,
         'from' => 'Acme <hello@acme.com>',
         'to' => ['leo@example.com'],
-        'cc' => [],
-        'bcc' => [],
-        'reply_to' => [],
+        'cc' => ['ana@example.com'],
+        'bcc' => ['audit@example.com'],
+        'reply_to' => ['support@acme.com'],
         'subject' => 'Your code',
         'status' => 'delivered',
         'tags' => [['name' => 'kind', 'value' => 'code']],
-        'template_id' => null,
+        'template_id' => self::ID,
         'created_at' => '2026-12-24T19:00:00Z',
-        'scheduled_at' => null,
-        'sent_at' => '2026-12-24T19:00:01Z',
+        'scheduled_at' => '2026-12-24T20:00:00Z',
+        'sent_at' => '2026-12-24T20:00:00Z',
         'test' => true,
         'text' => 'Your code is 482913.',
-        'html' => null,
+        'html' => '<p>Your code is 482913.</p>',
         'is_truncated' => false,
         'attachments' => [['index' => 0, 'filename' => 'terms.pdf', 'content_type' => 'application/pdf', 'size_bytes' => 48213, 'content_id' => null, 'inline' => false]],
-        'events' => [['type' => 'sent', 'occurred_at' => '2026-12-24T19:00:01Z']],
+        'events' => [['type' => 'sent', 'occurred_at' => '2026-12-24T20:00:00Z']],
+    ];
+
+    /** And what one may do without. */
+    private const LEAST = [
+        'cc' => [], 'bcc' => [], 'reply_to' => [], 'tags' => [], 'attachments' => [], 'events' => [],
+        'template_id' => null, 'scheduled_at' => null, 'sent_at' => null, 'text' => null, 'html' => null,
     ];
 
     public function test_phpstan_refuses_each_line_that_is_wrong_and_no_other(): void
@@ -67,6 +74,7 @@ final class TypesTest extends TestCase
     public static function answers(): iterable
     {
         yield 'nothing' => [[], []];
+        yield 'all that may be empty is' => [self::LEAST, []];
         yield 'a field that the type does not have' => [['is_new' => true], ['answer.is_new is not declared']];
         yield 'a field less' => [['text' => 'left out'], ['answer.text is missing']];
         yield 'a null where there is none' => [['subject' => null], ['answer.subject is null']];
@@ -102,8 +110,8 @@ final class TypesTest extends TestCase
             (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, ['data' => $items, 'has_more' => false])))))->sandbox->emails->listAll(),
         ));
 
-        self::assertSame([], $listed($email, $email));
-        self::assertSame(['answer.status is "lost"'], $listed($email, ['status' => 'lost'] + $email));
+        self::assertSame([], $listed($email, array_intersect_key(self::LEAST, $email) + $email));
+        self::assertSame(['answer.status is "lost"', 'answer.test is false'], $listed($email, ['status' => 'lost', 'test' => false] + $email));
     }
 
     /**

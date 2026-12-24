@@ -63,7 +63,7 @@ function others(SendOink $sendoink): int
 
     foreach ($sendoink->inboxes->messages->listAll('inbox') as $message) {
         $full = $sendoink->inboxes->messages->get($message['inbox_id'], $message['id']);
-        $total += strlen($full['text'] ?? '') + ($message['is_parsed'] && $full['is_parsed'] && ! $full['is_truncated'] ? 1 : 0);
+        $total += strlen($full['text'] ?? '') + ([$message['is_parsed'], $full['is_parsed'], $full['is_truncated']] === [true, true, false] ? 1 : 0);
 
         foreach ($full['attachments'] as $attachment) {
             $total += strlen($sendoink->inboxes->messages->attachment($message['inbox_id'], $message['id'], $attachment['index']));
@@ -140,7 +140,7 @@ function webhooks(string $body, iterable $headers): string
     return match ($event['type']) {
         'email.bounced' => $event['data']['bounce']['message'] ?? $event['data']['email_id'],
         'email.clicked' => $event['data']['click']['link'] ?? '',
-        'email.received' => $event['data']['is_parsed'] ? $event['data']['inbox_id'] : '',
+        'email.received' => $event['data']['is_parsed'] === true ? $event['data']['inbox_id'] : '',
         'domain.updated' => $event['data']['records'][0]['name'] ?? $event['data']['name'],
         'suppression.added' => $event['data']['email'],
         default => $event['id'],
@@ -151,11 +151,11 @@ function webhooks(string $body, iterable $headers): string
  * The two fields that an event may have, looked for in each type by itself: in one without them, PHPStan says that they are not
  * there.
  */
-function testsAndTruncatedEvents(string $body): bool
+function isOfATest(string $body): bool
 {
     $event = Webhook::verify($body, [], 'whsec_x');
 
-    $isTest = match ($event['type']) {
+    return match ($event['type']) {
         'email.scheduled' => $event['data']['test'] ?? false,
         'email.sent', 'email.delivered', 'email.delivery_delayed', 'email.complained' => $event['data']['test'] ?? false,
         'email.bounced' => $event['data']['test'] ?? false,
@@ -165,8 +165,13 @@ function testsAndTruncatedEvents(string $body): bool
         'email.clicked' => $event['data']['test'] ?? false,
         'email.received', 'domain.created', 'domain.updated', 'domain.deleted', 'suppression.added', 'suppression.removed' => false,
     };
+}
 
-    return $isTest || match ($event['type']) {
+function isTruncated(string $body): bool
+{
+    $event = Webhook::verify($body, [], 'whsec_x');
+
+    return match ($event['type']) {
         'email.scheduled' => $event['data']['is_truncated'] ?? false,
         'email.sent', 'email.delivered', 'email.delivery_delayed', 'email.complained' => $event['data']['is_truncated'] ?? false,
         'email.bounced' => $event['data']['is_truncated'] ?? false,
