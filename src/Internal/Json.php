@@ -59,6 +59,14 @@ final class Json
     }
 
     /**
+     * A moment as the API writes it, whatever the zone it comes in. Cut to the millisecond, and so never later than it was.
+     */
+    public static function time(\DateTimeInterface $moment): string
+    {
+        return \DateTimeImmutable::createFromInterface($moment)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+    }
+
+    /**
      * @param  array<array-key, mixed>  $values
      * @return array<array-key, mixed>
      */
@@ -80,8 +88,7 @@ final class Json
     private static function fromObject(#[\SensitiveParameter] object $value, string $name, string $path, int $depth): mixed
     {
         if ($value instanceof \DateTimeInterface) {
-            // As the API writes times, whatever the zone it comes in.
-            return \DateTimeImmutable::createFromInterface($value)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+            return self::time($value);
         }
 
         if ($value instanceof \SplFileInfo) {

@@ -57,6 +57,7 @@ final class RetriesTest extends TestCase
             'apiKeys->create' => fn (SendOink $s) => $s->apiKeys->create(['name' => 'Server']),
             'domains->create' => fn (SendOink $s) => $s->domains->create(['name' => 'acme.com']),
             'inboxes->create' => fn (SendOink $s) => $s->inboxes->create(),
+            'sandbox->emails->clear' => fn (SendOink $s) => $s->sandbox->emails->clear(),
             'templates->create' => fn (SendOink $s) => $s->templates->create(['name' => 'Welcome', 'text' => 'Hi']),
             'templates->duplicate' => fn (SendOink $s) => $s->templates->duplicate(self::ID),
             'webhooks->create' => fn (SendOink $s) => $s->webhooks->create(['endpoint' => 'https://acme.com/hook', 'events' => ['email.sent']]),

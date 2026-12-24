@@ -21,6 +21,7 @@ final class PagesTest extends TestCase
         yield 'templates' => [fn (SendOink $s, mixed ...$with) => $s->templates->listAll(...$with), '/templates'];
         yield 'suppressions' => [fn (SendOink $s, mixed ...$with) => $s->suppressions->listAll(...$with), '/suppressions'];
         yield 'inboxes->messages' => [fn (SendOink $s, mixed ...$with) => $s->inboxes->messages->listAll(self::ID, ...$with), '/inboxes/'.self::ID.'/messages'];
+        yield 'sandbox->emails' => [fn (SendOink $s, mixed ...$with) => $s->sandbox->emails->listAll(...$with), '/sandbox/emails'];
     }
 
     /**
@@ -109,6 +110,46 @@ final class PagesTest extends TestCase
         iterator_to_array($this->clientWith($http)->suppressions->listAll(after: 'z', origin: 'complaint'));
 
         self::assertSame(['/suppressions?after=z&origin=complaint', '/suppressions?after=a&origin=complaint'], self::paths($http));
+    }
+
+    public function test_what_finds_a_test_email_goes_with_every_page(): void
+    {
+        $since = new \DateTime('2026-12-24T10:00:00.123999-03:00');
+        $http = new FakeHttp(self::page(['a'], true), self::page(['b'], true), self::page(['c'], false));
+
+        foreach ($this->clientWith($http)->sandbox->emails->listAll('leo+a1@example.com', 'Your code', $since, 1, 'z') as $email) {
+            // The caller's to change, as any DateTime is. The pages that are left are of the same list.
+            $since->modify('+1 day');
+        }
+
+        $found = '/sandbox/emails?to=leo%2Ba1%40example.com&subject=Your%20code&since=2026-12-24T13%3A00%3A00.123Z&limit=1';
+        self::assertSame(["{$found}&after=z", "{$found}&after=a", "{$found}&after=b"], self::paths($http));
+    }
+
+    public function test_a_time_to_look_from_is_never_later_than_it_was_and_a_text_goes_as_it_is(): void
+    {
+        $http = new FakeHttp(self::page([], false));
+        $emails = $this->clientWith($http)->sandbox->emails;
+        $newYear = new \DateTime('2026-12-31T23:59:59.999999-03:00');
+        $times = [
+            // An email that came in that very moment is one of those asked for.
+            [$newYear, '2027-01-01T02:59:59.999Z'],
+            [new \DateTimeImmutable('2026-12-24T10:00:00.999999+05:30'), '2026-12-24T04:30:00.999Z'],
+            [new \DateTimeImmutable('2026-12-24T10:00:00', new \DateTimeZone('America/Sao_Paulo')), '2026-12-24T13:00:00.000Z'],
+            // What is wrong with a text, the API says.
+            ['2026-12-24T10:00:00.123456+02:00', '2026-12-24T10:00:00.123456+02:00'],
+            ['yesterday', 'yesterday'],
+        ];
+
+        foreach ($times as [$since, $written]) {
+            $emails->list(since: $since);
+            $emails->listAll(since: $since)->current();
+
+            self::assertSame(array_fill(0, 2, '/sandbox/emails?since='.rawurlencode($written)), array_slice(self::paths($http), -2));
+        }
+
+        // The caller's own stays as it was, zone and all.
+        self::assertSame('2026-12-31T23:59:59.999999-03:00', $newYear->format('Y-m-d\TH:i:s.uP'));
     }
 
     public function test_a_page_is_asked_for_by_what_comes_after_it_too(): void

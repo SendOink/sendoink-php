@@ -168,13 +168,15 @@ final class ErrorsTest extends TestCase
 
         // Taken for the last page, one that does not say if there is another would lose the rest.
         foreach (['{"data":[]}', '{"data":[],"has_more":null}', '{"data":[],"has_more":1}'] as $body) {
-            foreach ([fn ($s) => $s->templates->list(), fn ($s) => $s->apiKeys->list(), fn ($s) => $s->suppressions->list(), fn ($s) => $s->inboxes->messages->list(self::ID)] as $call) {
+            foreach ([fn ($s) => $s->templates->list(), fn ($s) => $s->apiKeys->list(), fn ($s) => $s->suppressions->list(), fn ($s) => $s->inboxes->messages->list(self::ID), fn ($s) => $s->sandbox->emails->list()] as $call) {
                 self::assertSame(ErrorCode::INVALID_RESPONSE, self::thrownBy(fn () => $call($this->clientWith(new FakeHttp(FakeHttp::answer(200, $body)), 0)))->errorCode, $body);
             }
         }
 
         foreach (['[]', '{}', '[1]', '7'] as $body) {
-            self::assertSame(ErrorCode::INVALID_RESPONSE, self::thrownBy(fn () => $this->clientWith(new FakeHttp(FakeHttp::answer(200, $body)))->webhooks->replay(self::ID))->errorCode, $body);
+            foreach ([fn ($s) => $s->webhooks->replay(self::ID), fn ($s) => $s->sandbox->emails->clear()] as $call) {
+                self::assertSame(ErrorCode::INVALID_RESPONSE, self::thrownBy(fn () => $call($this->clientWith(new FakeHttp(FakeHttp::answer(200, $body)))))->errorCode, $body);
+            }
         }
     }
 

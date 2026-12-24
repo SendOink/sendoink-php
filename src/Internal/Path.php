@@ -28,10 +28,12 @@ final class Path
     /**
      * A path with the parameters of a list that were given a value.
      *
-     * @param  array<string, string|int|null>  $parameters
+     * @param  array<string, \DateTimeInterface|string|int|null>  $parameters
      */
     public static function withQuery(string $path, array $parameters): string
     {
+        $parameters = array_map(static fn (mixed $value): mixed => $value instanceof \DateTimeInterface ? Json::time($value) : $value, $parameters);
+
         // Both said, since a server's settings may have another separator.
         $query = http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
 

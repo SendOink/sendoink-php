@@ -364,6 +364,7 @@ final class BodiesTest extends TestCase
             array_map(static fn ($request): string => substr($request->url, strlen('https://api.sendoink.com/emails/')), $http->requests),
         );
         self::assertSame(ErrorCode::INVALID_REQUEST, self::thrownBy(fn () => $client->inboxes->messages->attachment(self::ID, self::ID, -1))->errorCode);
+        self::assertSame(ErrorCode::INVALID_REQUEST, self::thrownBy(fn () => $client->sandbox->emails->attachment(self::ID, -1))->errorCode);
     }
 
     /**

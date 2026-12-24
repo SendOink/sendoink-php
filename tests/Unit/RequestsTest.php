@@ -86,6 +86,16 @@ final class RequestsTest extends TestCase
         yield 'inboxes->messages->raw' => [fn (SendOink $s) => $s->inboxes->messages->raw(self::ID, self::OTHER), "GET {$message}/raw", null, self::BYTES];
         yield 'inboxes->messages->attachment' => [fn (SendOink $s) => $s->inboxes->messages->attachment(self::ID, self::OTHER, 0), "GET {$message}/attachments/0", null, self::BYTES];
         yield 'inboxes->messages->delete' => [fn (SendOink $s) => $s->inboxes->messages->delete(self::ID, self::OTHER), 'DELETE '.$message, null, self::ITEM];
+
+        $email = '/sandbox/emails/'.self::ID;
+        // In a query a + is a space, and an address, a subject and a time may all have one that is not.
+        yield 'sandbox->emails->list' => [fn (SendOink $s) => $s->sandbox->emails->list(to: 'leo+a1@example.com', subject: 'Milk + bread & more', since: '2026-12-24T10:00:00+02:00', limit: 1, after: self::OTHER), 'GET /sandbox/emails?to=leo%2Ba1%40example.com&subject=Milk%20%2B%20bread%20%26%20more&since=2026-12-24T10%3A00%3A00%2B02%3A00&limit=1&after='.self::OTHER, null, self::PAGE];
+        yield 'sandbox->emails->listAll' => [fn (SendOink $s) => iterator_to_array($s->sandbox->emails->listAll()), 'GET /sandbox/emails', null, self::PAGE];
+        yield 'sandbox->emails->get' => [fn (SendOink $s) => $s->sandbox->emails->get(self::ID), 'GET '.$email, null, self::ITEM];
+        yield 'sandbox->emails->raw' => [fn (SendOink $s) => $s->sandbox->emails->raw(self::ID), "GET {$email}/raw", null, self::BYTES];
+        yield 'sandbox->emails->attachment' => [fn (SendOink $s) => $s->sandbox->emails->attachment(self::ID, 0), "GET {$email}/attachments/0", null, self::BYTES];
+        yield 'sandbox->emails->delete' => [fn (SendOink $s) => $s->sandbox->emails->delete(self::ID), 'DELETE '.$email, null, self::ITEM];
+        yield 'sandbox->emails->clear' => [fn (SendOink $s) => $s->sandbox->emails->clear(), 'DELETE /sandbox/emails', null, '{"deleted":3}'];
     }
 
     /**

@@ -26,9 +26,13 @@ $sendoink->apiKeys->create(['name' => 'x', 'permission' => 'admin']); // refused
 $sendoink->webhooks->create(['endpoint' => 'https://acme.com', 'events' => ['email.lost']]); // refused: an event there is not
 $sendoink->suppressions->list(origin: 'spam'); // refused: an origin there is not
 $sendoink->inboxes->messages->attachment('inbox', 'message', 'invoice.pdf'); // refused: a name for a place
+$sendoink->sandbox->emails->list(since: 1798000000); // refused: a time as a number
+$sendoink->sandbox->emails->clear('id'); // refused: it deletes them all, whatever it is given
 $sendoink->requests; // refused: a resource there is not
 echo $sendoink->emails->get('id')['html']; // refused: the API never says what an email says
 echo $sendoink->webhooks->list()['data'][0]['signing_secret']; // refused: lists have no secrets
+echo $sendoink->sandbox->emails->list()['data'][0]['text']; // refused: lists do not say what an email says
+echo $sendoink->sandbox->emails->get('id')['test'] === false; // refused: there it is always true
 echo $sendoink->domains->list()['has_more']; // refused: not a list in pages
 echo $sendoink->apiKeys->list(limit: 'ten')['has_more']; // refused: a limit that is a text
 echo strlen($sendoink->inboxes->messages->get('a', 'b')['text']); // refused: it may be null

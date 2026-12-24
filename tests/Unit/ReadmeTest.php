@@ -538,6 +538,9 @@ final class ReadmeTest extends TestCase
             $methods += self::methodsOf($property->getName(), (string) $property->getType());
         }
 
+        // What only holds others, as `sandbox` does, has no row.
+        $methods = array_filter($methods);
+
         preg_match_all('/^\| `([\w>-]+)` \| ((?:`\w+` ?)+)\|$/m', self::readme(), $rows, PREG_SET_ORDER);
         $table = [];
 
@@ -545,7 +548,7 @@ final class ReadmeTest extends TestCase
             $table[$name] = explode(' ', trim(str_replace('`', '', $cells)));
         }
 
-        self::assertCount(8, $table);
+        self::assertCount(9, $table);
         self::assertEquals($methods, $table);
 
         // And what the page says of the two ways to list.
@@ -558,6 +561,11 @@ final class ReadmeTest extends TestCase
         // And of a key without full access: each method that it names is there, in one resource alone.
         [$allowed] = self::said('/ a key can use only (.*?)\. /');
         self::assertSame([], array_values(array_filter(self::inCode($allowed), static fn (string $method): bool => count($having($method)) !== 1)));
+
+        // And of a test key. That it can use no other, the live tests ask the API.
+        [$allowed, $of, $whole] = self::said('/ A test key can use only (.*?) of `(\w+)`, and `([\w>-]+)`\. /');
+        self::assertSame([], array_diff(self::inCode($allowed), $methods[$of]));
+        self::assertArrayHasKey($whole, $methods);
     }
 
     public function test_the_table_of_options_has_every_one_there_is_and_the_default_it_has(): void

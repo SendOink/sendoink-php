@@ -83,6 +83,30 @@ function others(SendOink $sendoink): int
     return $total;
 }
 
+function sandbox(SendOink $sendoink): string
+{
+    $sent = $sendoink->sandbox->emails->list(to: 'leo@example.com', subject: 'Your code', since: new \DateTime('-1 minute'))['data'][0] ?? null;
+
+    foreach ($sendoink->sandbox->emails->listAll('leo@example.com', null, '2026-12-24T19:00:00Z', 10) as $place => $email) {
+        $full = $sendoink->sandbox->emails->get($email['id']);
+        echo $place + 1, $email['status'], implode(', ', $email['to']), $full['text'] ?? $full['html'] ?? '', $full['is_truncated'] ? '...' : '';
+
+        foreach ($full['attachments'] as $attachment) {
+            echo $attachment['filename'], strlen($sendoink->sandbox->emails->attachment($email['id'], $attachment['index']));
+        }
+
+        foreach ($full['events'] as $event) {
+            // Every type by its name, as for the statuses.
+            echo $event['occurred_at'], match ($event['type']) {
+                'scheduled', 'canceled', 'sent', 'delivery_delayed', 'suppressed', 'failed' => '-',
+                'delivered', 'bounced', 'complained', 'opened', 'clicked' => '+',
+            };
+        }
+    }
+
+    return $sendoink->sandbox->emails->raw($sent['id'] ?? 'id').$sendoink->sandbox->emails->clear()['deleted'];
+}
+
 function errors(SendOink $sendoink): ?string
 {
     try {

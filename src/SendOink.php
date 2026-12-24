@@ -12,6 +12,7 @@ use SendOink\Resources\ApiKeys;
 use SendOink\Resources\Domains;
 use SendOink\Resources\Emails;
 use SendOink\Resources\Inboxes;
+use SendOink\Resources\Sandbox;
 use SendOink\Resources\Suppressions;
 use SendOink\Resources\Templates;
 use SendOink\Resources\Webhooks;
@@ -42,6 +43,8 @@ final class SendOink
     public readonly Templates $templates;
 
     public readonly Inboxes $inboxes;
+
+    public readonly Sandbox $sandbox;
 
     private readonly Transport $transport;
 
@@ -76,6 +79,7 @@ final class SendOink
         $this->suppressions = new Suppressions($this->transport);
         $this->templates = new Templates($this->transport);
         $this->inboxes = new Inboxes($this->transport);
+        $this->sandbox = new Sandbox($this->transport);
     }
 
     /**
