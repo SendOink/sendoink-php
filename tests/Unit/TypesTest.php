@@ -30,7 +30,7 @@ final class TypesTest extends TestCase
         'text' => 'Your code is 482913.',
         'html' => null,
         'is_truncated' => false,
-        'attachments' => [],
+        'attachments' => [['index' => 0, 'filename' => 'terms.pdf', 'content_type' => 'application/pdf', 'size_bytes' => 48213, 'content_id' => null, 'inline' => false]],
         'events' => [['type' => 'sent', 'occurred_at' => '2026-12-24T19:00:01Z']],
     ];
 
@@ -96,13 +96,14 @@ final class TypesTest extends TestCase
 
     public function test_so_is_one_among_the_items_of_every_page(): void
     {
-        $address = ['id' => self::ID, 'email' => 'leo@example.com', 'origin' => 'bounce', 'source_id' => null, 'created_at' => '2026-12-24T19:00:00Z'];
+        // Lists have all but what is in an email.
+        $email = array_diff_key(self::TEST_EMAIL, array_flip(['text', 'html', 'is_truncated', 'attachments', 'events']));
         $listed = fn (array ...$items): array => self::noticed(fn () => iterator_to_array(
-            (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, ['data' => $items, 'has_more' => false])))))->suppressions->listAll(),
+            (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, ['data' => $items, 'has_more' => false])))))->sandbox->emails->listAll(),
         ));
 
-        self::assertSame([], $listed($address, $address));
-        self::assertSame(['answer.origin is "mood"'], $listed($address, ['origin' => 'mood'] + $address));
+        self::assertSame([], $listed($email, $email));
+        self::assertSame(['answer.status is "lost"'], $listed($email, ['status' => 'lost'] + $email));
     }
 
     /**

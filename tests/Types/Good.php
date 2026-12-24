@@ -63,7 +63,7 @@ function others(SendOink $sendoink): int
 
     foreach ($sendoink->inboxes->messages->listAll('inbox') as $message) {
         $full = $sendoink->inboxes->messages->get($message['inbox_id'], $message['id']);
-        $total += strlen($full['text'] ?? '') + ($message['is_parsed'] && ! $full['is_truncated'] ? 1 : 0);
+        $total += strlen($full['text'] ?? '') + ($message['is_parsed'] && $full['is_parsed'] && ! $full['is_truncated'] ? 1 : 0);
 
         foreach ($full['attachments'] as $attachment) {
             $total += strlen($sendoink->inboxes->messages->attachment($message['inbox_id'], $message['id'], $attachment['index']));
