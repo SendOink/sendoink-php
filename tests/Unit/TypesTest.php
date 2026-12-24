@@ -114,6 +114,17 @@ final class TypesTest extends TestCase
         self::assertSame(['answer.status is "lost"', 'answer.test is false'], $listed($email, ['status' => 'lost', 'test' => false] + $email));
     }
 
+    public function test_a_field_that_may_be_left_out_is_compared_when_it_is_there(): void
+    {
+        $sent = fn (array $more): array => self::noticed(
+            fn () => (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, ['id' => self::ID] + $more)))))->emails->send(self::EMAIL),
+        );
+
+        self::assertSame([], $sent([]));
+        self::assertSame([], $sent(['scheduled_at' => '2026-12-24T20:00:00Z']));
+        self::assertSame(['answer.scheduled_at is null'], $sent(['scheduled_at' => null]));
+    }
+
     /**
      * @return list<string>
      */
