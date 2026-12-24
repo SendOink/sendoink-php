@@ -11,9 +11,11 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * The emails that were sent with a test key. Nobody received them: `status` says what would have become of an email, and
- * `events` what would have happened to it, oldest first. The address that you send it to decides both: an email to
- * `bounced@sandbox.sendoink.com` bounces.
+ * The emails that your team sent with a test key, for your tests to find and read. To read them, the client needs a test
+ * key too, or a key with full access.
+ *
+ * Nobody received them: `status` says what would have become of an email, and `events` what would have happened to it,
+ * oldest first. The address that you send it to decides both: an email to `bounced@sandbox.sendoink.com` bounces.
  *
  * `is_truncated` says whether `text` or `html` has only its first 2 MB here: `raw()` returns the whole email.
  *
