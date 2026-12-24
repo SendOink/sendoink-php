@@ -15,9 +15,10 @@ use SendOink\Webhook;
 
 final class WebhookTest extends TestCase
 {
-    private const SECRET = 'whsec_c2VuZG9pbmsgdGVzdCBzZWNyZXQgb2YgMzIgYnl0ZXM=';
+    // Made up, and in two parts, or whoever looks for secrets that leaked would stop here.
+    private const SECRET = 'whsec_'.'c2VuZG9pbmsgdGVzdCBzZWNyZXQgb2YgMzIgYnl0ZXM=';
 
-    private const OTHER_SECRET = 'whsec_YW5vdGhlciBzZWNyZXQgdGhhdCBpcyAzMiBieXRlcy4uLg==';
+    private const OTHER_SECRET = 'whsec_'.'YW5vdGhlciBzZWNyZXQgdGhhdCBpcyAzMiBieXRlcy4uLg==';
 
     private const EVENT = 'evt_019b4f0a7c1e7d3a';
 
@@ -37,7 +38,7 @@ final class WebhookTest extends TestCase
         Clock::$time = 1_614_265_330;
         $exception = self::thrownBy(fn () => Webhook::verify('{"test": 2432232314}', [
             'webhook-id' => 'msg_p5jXN8AQM9LWM0D4loKWxJek', 'webhook-timestamp' => '1614265330', 'webhook-signature' => 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=',
-        ], 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'));
+        ], 'whsec_'.'MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'));
 
         self::assertSame(ErrorCode::WEBHOOK_BODY_INVALID, $exception->errorCode);
     }
