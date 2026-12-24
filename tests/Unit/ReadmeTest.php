@@ -31,6 +31,23 @@ final class ReadmeTest extends TestCase
 
     private const REPOSITORY = 'https://github.com/SendOink/sendoink-php';
 
+    /** What sendoink.com and its dashboard show for the first email. Whoever changes it changes it there too. */
+    private const WEBSITE = <<<'PHP'
+        // composer require sendoink/sendoink
+        use SendOink\SendOink;
+
+        $sendoink = new SendOink(); // reads SENDOINK_API_KEY
+
+        $email = $sendoink->emails->send([
+            'from' => 'Acme <hello@acme.com>',
+            'to' => 'ana@example.com',
+            'subject' => 'Welcome aboard!',
+            'html' => '<h1>Hello!</h1>',
+        ]);
+
+        echo $email['id'];
+        PHP;
+
     /** Where the page may lead, besides its own headings, the files of its repository and the docs. */
     private const ADDRESSES = [
         'https://sendoink.com',
@@ -51,7 +68,7 @@ final class ReadmeTest extends TestCase
     ];
 
     /** The pages of the docs it may lead to. Nothing here can tell whether one is there: open it before you add it. */
-    private const DOCS = ['api', 'authentication', 'domains', 'errors', 'idempotency', 'inboxes', 'laravel', 'moving-from-resend'];
+    private const DOCS = ['api', 'authentication', 'domains', 'errors', 'idempotency', 'inboxes', 'laravel', 'moving-from-resend', 'templates'];
 
     /** Whom it tells people to write to. */
     private const MAILBOXES = ['security@sendoink.com', 'support@sendoink.com'];
@@ -75,14 +92,14 @@ final class ReadmeTest extends TestCase
         ], ''];
         yield 'a batch' => ['emails->batch(', ['POST /emails/batch [{"from":"Acme <hello@acme.com>","to":"leo@example.com","subject":"Hello, Leo","text":"Welcome."},{"to":"ana@example.com","template":{"id":"welcome","variables":{"NAME":"Ana"}}}]'], "{$id}\nanother\n"];
         // The time that it moves to is looked at below.
-        yield 'follow, move, cancel' => ['emails->cancel(', ['POST /emails {"to":"leo@example.com","template":{"id":"welcome"},"scheduled_at":"in 2 hours"}', "PATCH /emails/{$id} {\"scheduled_at\":\"%s\"}", "POST /emails/{$id}/cancel", "GET /emails/{$id}"], 'canceled'];
+        yield 'check, reschedule, cancel' => ['emails->cancel(', ['POST /emails {"to":"leo@example.com","template":{"id":"welcome"},"scheduled_at":"in 2 hours"}', "PATCH /emails/{$id} {\"scheduled_at\":\"%s\"}", "POST /emails/{$id}/cancel", "GET /emails/{$id}"], 'canceled'];
         yield 'errors' => ['ErrorCode::VALIDATION_ERROR', ['POST /emails {"from":"hello@acme.com","to":"leo@example.com","subject":"Hi","text":"Hi"}'], "Array\n(\n    [from] => Array\n        (\n            [0] => acme.com is not verified.\n        )\n\n)\n"];
         yield 'a key of your own' => ["    idempotencyKey: 'order-1042-receipt',\n", ['POST /emails {'.$receipt.',"text":"Thanks."}'], '', ['Idempotency-Key' => 'order-1042-receipt']];
         yield 'after an error' => ['$e->idempotencyKey', array_fill(0, 2, 'POST /emails {'.$receipt.',"text":"Thanks."}'), ''];
         yield 'less time' => ['with(timeout: 5, maxRetries: 0)->emails', ['POST /emails '.json_encode(self::EMAIL, JSON_UNESCAPED_SLASHES)], '', ['Idempotency-Key' => 'order-1042-receipt'], 5];
         yield 'lists' => ['suppressions->listAll()', ['GET /suppressions?limit=100&origin=bounce', 'GET /suppressions', 'GET /suppressions?after=two'], "one@example.com bounce\ntwo@example.com manual\nthree@example.com complaint\n"];
         yield 'a domain' => ['domains->create(', ['POST /domains {"name":"acme.com"}', "POST /domains/{$id}/verify"], "TXT sendoink._domainkey.acme.com p=...\n"];
-        yield 'options' => ["new SendOink('oink_live_...', ", ['GET /domains'], '', ['Authorization' => 'Bearer oink_live_...'], 5];
+        yield 'options' => ['maxRetries: 5)', ['GET /domains'], '', ['Authorization' => 'Bearer '.self::KEY], 5];
         yield 'tests' => ['implements HttpClient', [], ''];
     }
 
@@ -161,11 +178,102 @@ final class ReadmeTest extends TestCase
         }
     }
 
-    public function test_the_example_of_an_error_throws_the_ones_it_was_not_written_for(): void
+    public function test_the_example_that_the_website_shows_does_what_it_says(): void
+    {
+        $http = new FakeHttp(FakeHttp::answer(200, ['id' => self::ID]));
+        $code = str_replace('new SendOink()', 'new SendOink(httpClient: $http)', self::WEBSITE, $clients);
+
+        unset($_ENV['SENDOINK_API_KEY'], $_SERVER['SENDOINK_API_KEY']);
+        putenv('SENDOINK_API_KEY='.self::KEY);
+        ob_start();
+
+        try {
+            self::evaluate($code, ['http' => $http]);
+        } finally {
+            $printed = ob_get_clean();
+            putenv('SENDOINK_API_KEY');
+        }
+
+        self::assertSame(1, $clients);
+        self::assertSame(self::ID, $printed);
+        self::assertCount(1, $http->requests);
+        self::assertSame('POST https://api.sendoink.com/emails', $http->requests[0]->method.' '.$http->requests[0]->url);
+        self::assertSame('Bearer '.self::KEY, $http->requests[0]->headers()['Authorization']);
+        self::assertSame(
+            ['from' => 'Acme <hello@acme.com>', 'to' => 'ana@example.com', 'subject' => 'Welcome aboard!', 'html' => '<h1>Hello!</h1>'],
+            json_decode((string) $http->requests[0]->body, true),
+        );
+
+        $package = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/composer.json'), true);
+        self::assertStringStartsWith("// composer require {$package['name']}\n", self::WEBSITE);
+    }
+
+    public function test_an_example_that_catches_an_error_throws_the_ones_it_was_not_written_for(): void
     {
         $client = $this->clientWith(new FakeHttp(FakeHttp::refusal(403, 'sending_paused')));
 
         self::assertSame('sending_paused', self::thrownBy(fn () => self::evaluate(self::example('ErrorCode::VALIDATION_ERROR'), ['sendoink' => $client]))->errorCode);
+
+        // Nor does one hide an error that is not the library's: it ends there, whatever was left to do.
+        $other = new \LogicException('Not of the library.');
+        $mail = [
+            FakeHttp::answer(200, ['data' => [['id' => 'one']]]),
+            FakeHttp::answer(200, ['data' => [self::newEmail('first'), self::newEmail('second')], 'has_more' => false]),
+        ];
+
+        foreach (['ErrorCode::VALIDATION_ERROR' => [], '$e->idempotencyKey' => [], self::INBOXES => $mail] as $text => $before) {
+            $http = new FakeHttp(...[...$before, $other]);
+            $thrown = null;
+
+            try {
+                self::evaluate(self::example($text), ['sendoink' => $this->clientWith($http)]);
+            } catch (\LogicException $thrown) {
+            }
+
+            self::assertSame($other, $thrown, $text);
+            self::assertCount(count($before) + 1, $http->requests, "{$text}: it went on.");
+        }
+    }
+
+    public function test_the_inbox_example_gives_a_blocked_message_no_reply_and_a_reply_that_is_refused_stops_no_other(): void
+    {
+        $blocked = array_map(static fn (string $reason): array => self::newEmail($reason, $reason), ['virus', 'quota_exceeded', 'storage_full', 'inbox_frozen']);
+        $accepted = FakeHttp::answer(200, ['id' => 'reply']);
+        $http = new FakeHttp(
+            FakeHttp::answer(200, ['data' => [['id' => 'one'], ['id' => 'two']]]),
+            FakeHttp::answer(200, ['data' => [self::newEmail('refused'), ...$blocked, self::newEmail('next')], 'has_more' => false]),
+            FakeHttp::refusal(422, 'validation_error'),
+            $accepted,
+            FakeHttp::answer(200, ['data' => [self::newEmail('other')], 'has_more' => false]),
+            $accepted,
+        );
+        $log = (string) tempnam(sys_get_temp_dir(), 'sendoink-');
+        $before = (string) ini_set('error_log', $log);
+
+        try {
+            self::evaluate(self::example(self::INBOXES), ['sendoink' => $this->clientWith($http)]);
+            $logged = (string) preg_replace('/^\[[^\]]*\] /m', '', (string) file_get_contents($log));
+        } finally {
+            ini_set('error_log', $before);
+            unlink($log);
+        }
+
+        $reply = '{"text":"We got it, thank you."}';
+
+        self::assertSame([
+            'GET /inboxes',
+            'GET /inboxes/one/messages',
+            "POST /inboxes/one/messages/refused/reply reply-refused {$reply}",
+            "POST /inboxes/one/messages/next/reply reply-next {$reply}",
+            'GET /inboxes/two/messages',
+            "POST /inboxes/two/messages/other/reply reply-other {$reply}",
+        ], array_map(static fn (Request $request): string => rtrim(implode(' ', [
+            $request->method,
+            substr($request->url, strlen('https://api.sendoink.com')),
+            $request->headers()['Idempotency-Key'] ?? '',
+            $request->body,
+        ])), $http->requests));
+        self::assertSame('refused: validation_error'.PHP_EOL, $logged);
     }
 
     public function test_the_inbox_example_run_every_day_answers_each_email_once_and_passes_over_none(): void
@@ -182,6 +290,7 @@ final class ReadmeTest extends TestCase
                 'received_at' => gmdate('Y-m-d\TH:i:s\Z', $start + ($index % 10 === 5 ? ($index + 1) * 2 * self::DAY + 30 : $index * 2 * self::DAY + 60)),
                 'is_spam' => $index % 10 === 3,
                 'is_sender_verified' => $index % 10 !== 4,
+                'blocked_reason' => $index % 10 === 2 ? 'quota_exceeded' : null,
                 // Two answers to what was answered, one of them a program's; no subject at all; and words that only end like "re:".
                 'subject' => array_key_exists($index % 10, $answers) ? $answers[$index % 10] : 'Share: hours of the store: Sunday',
             ];
@@ -241,7 +350,7 @@ final class ReadmeTest extends TestCase
             self::assertLessThanOrEqual(4, $api->pages, "Day {$day}: it goes on past what is old.");
         }
 
-        $expected = array_filter($received, static fn (array $message): bool => ! $message['is_spam'] && $message['is_sender_verified'] && ! in_array($message['subject'], ['RE: Hello', 'Automatic reply: Re: Hello'], true));
+        $expected = array_filter($received, static fn (array $message): bool => ! $message['is_spam'] && $message['is_sender_verified'] && $message['blocked_reason'] === null && ! in_array($message['subject'], ['RE: Hello', 'Automatic reply: Re: Hello'], true));
 
         self::assertSame(
             array_map(static fn (array $message): string => "/inboxes/one/messages/{$message['id']}/reply", array_values($expected)),
@@ -387,12 +496,38 @@ final class ReadmeTest extends TestCase
     /**
      * What a page shows is what people copy, and a key in the code ends in a repository.
      */
-    public function test_a_key_in_the_code_is_shown_under_the_options_alone(): void
+    public function test_no_key_is_shown_in_the_code_but_the_made_up_one_of_a_client_that_sends_nothing(): void
     {
-        [$before, $under] = explode("\n## Options\n", self::readme());
+        preg_match_all('/\boink_\w*/', self::readme(), $keys);
 
-        self::assertStringNotContainsString('oink_live_', $before);
-        self::assertStringContainsString("new SendOink('oink_live_...'", $under);
+        self::assertSame(['oink_live_test'], $keys[0]);
+        self::assertStringContainsString("new SendOink('oink_live_test', httpClient: \$http)", self::example('implements HttpClient'));
+    }
+
+    /**
+     * Nobody runs the examples of Laravel. One without its imports binds a class that is not there, and no error says so.
+     */
+    public function test_the_examples_of_laravel_import_every_class_they_name_and_give_the_route_the_address_the_page_says(): void
+    {
+        foreach (self::NOT_RUN as $text) {
+            $code = self::example($text);
+            preg_match_all('/^use ([\w\\\\]+);$/m', $code, $imports);
+            $named = array_filter(
+                \PhpToken::tokenize("<?php\n".preg_replace('/^use .+;$/m', '', $code)),
+                static fn (\PhpToken $token): bool => $token->is(T_STRING) && ctype_upper($token->text[0]),
+            );
+
+            self::assertEqualsCanonicalizing(
+                array_unique(array_map(static fn (\PhpToken $token): string => $token->text, $named)),
+                array_map(static fn (string $class): string => substr((string) strrchr($class, '\\'), 1), $imports[1]),
+                $text,
+            );
+            self::assertSame([], array_filter($imports[1], static fn (string $class): bool => str_starts_with($class, 'SendOink\\') && ! class_exists($class)));
+        }
+
+        // Laravel puts "api" before the path of each route of that file.
+        [$address] = self::said('~ put its route in `routes/api\.php`, where it answers at `/api([^`]+)`, ~');
+        self::assertStringContainsString("Route::post('{$address}', ", self::example('Illuminate\Http\Request'));
     }
 
     public function test_the_table_has_every_method(): void
@@ -419,6 +554,10 @@ final class ReadmeTest extends TestCase
         [$both, $atOnce] = self::said("/{$names} have both\. {$names} come all at once/");
         self::assertEqualsCanonicalizing($having('listAll'), self::inCode($both));
         self::assertEqualsCanonicalizing(array_diff($having('list'), $having('listAll')), self::inCode($atOnce));
+
+        // And of a key without full access: each method that it names is there, in one resource alone.
+        [$allowed] = self::said('/ a key can use only (.*?)\. /');
+        self::assertSame([], array_values(array_filter(self::inCode($allowed), static fn (string $method): bool => count($having($method)) !== 1)));
     }
 
     public function test_the_table_of_options_has_every_one_there_is_and_the_default_it_has(): void
@@ -439,6 +578,12 @@ final class ReadmeTest extends TestCase
         unset($options['apiKey']);
 
         self::assertEquals($options, array_map(static fn (array $cells): string => $cells[0], self::table('| Option | Default | What it does |')));
+
+        // And what the page says of two of them in words: three tries of 30 seconds are a minute and a half.
+        self::said('/ the library tries again, up to twice\. /');
+        self::said('/ Each try may take 30 seconds, so a call that is tried again may take a minute and a half, /');
+        self::assertSame(['`2`', '`30`'], [$options['maxRetries'], $options['timeout']]);
+
         // With no client given, it is the one of cURL.
         self::assertInstanceOf(CurlClient::class, (fn (): HttpClient => $this->transport->http)->call(new SendOink(self::KEY)));
 
@@ -605,6 +750,16 @@ final class ReadmeTest extends TestCase
         self::assertCount(1, $found, $text);
 
         return $found[0];
+    }
+
+    /**
+     * An email that an inbox just received. With a reason, its content was not kept, and SendOink refuses a reply to it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function newEmail(string $id, ?string $blockedReason = null): array
+    {
+        return ['id' => $id, 'received_at' => gmdate('Y-m-d\TH:i:s\Z'), 'subject' => 'Hello', 'is_spam' => false, 'is_sender_verified' => true, 'blocked_reason' => $blockedReason];
     }
 
     private static function isNotRun(string $code): bool
