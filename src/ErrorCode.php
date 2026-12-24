@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace SendOink;
 
 /**
- * What an exception's `errorCode` may be. The API may gain a code before this library knows it, so it is a text and not an
- * enum: compare with the ones you handle, and leave room for others.
+ * What an exception's `errorCode` may be. It is a string and not an enum, because the API may have codes that are newer than
+ * this version: handle the ones you care about, and keep a default for the rest.
+ *
+ * The docs explain each of the API's codes: https://sendoink.com/docs/errors
  */
 final class ErrorCode
 {
-    // The API's own, whose meaning never changes: https://sendoink.com/docs/errors
+    // The API's codes. A code never changes its meaning.
+
     public const MISSING_API_KEY = 'missing_api_key';
 
     public const INVALID_API_KEY = 'invalid_api_key';
+
+    public const INVALID_SETUP_CODE = 'invalid_setup_code';
 
     public const INSUFFICIENT_PERMISSIONS = 'insufficient_permissions';
 
@@ -53,30 +58,30 @@ final class ErrorCode
 
     public const SERVICE_UNAVAILABLE = 'service_unavailable';
 
-    /** Any other refusal, or one that something on the way wrote: the status says which. */
+    /** Any other error: `status` says which. It may come from something in between, such as a proxy, and not from the API. */
     public const HTTP_ERROR = 'http_error';
 
-    // Of what went wrong on this side, or on the way.
+    // The library's own codes.
 
-    /** The client was set up wrong: no key, or an address that is not HTTPS. */
+    /** The client's settings are wrong: there is no API key, for example, or `baseUrl` is not an HTTPS address. */
     public const INVALID_CONFIGURATION = 'invalid_configuration';
 
-    /** The call was refused before anything was sent, such as one with an empty id. */
+    /** The library refused the call before it sent anything, such as one with an empty id. */
     public const INVALID_REQUEST = 'invalid_request';
 
-    /** No answer came: the name, the connection or the network failed. */
+    /** No response came: the library could not reach the API, or the connection was cut. */
     public const CONNECTION_FAILED = 'connection_failed';
 
-    /** No whole answer came in time. */
+    /** No complete response came in time. */
     public const TIMEOUT = 'timeout';
 
-    /** An answer came, and it is not one of the API's: something on the way wrote it, or it was cut short. */
+    /** A response came, but not a valid one from the API: a proxy wrote it, for example, or part of it is missing. */
     public const INVALID_RESPONSE = 'invalid_response';
 
-    /** The answer led to another address, and the key is never sent there. */
+    /** The API responded with a redirect. The library does not follow it, because your key would go to another address. */
     public const UNEXPECTED_REDIRECT = 'unexpected_redirect';
 
-    /** The signing secret given to `Webhook::verify()` is not one: a mistake of this server, not of the request. */
+    /** What `Webhook::verify()` got is not a signing secret. That is a mistake on this server, not in the request. */
     public const WEBHOOK_SECRET_INVALID = 'webhook_secret_invalid';
 
     public const WEBHOOK_HEADERS_MISSING = 'webhook_headers_missing';

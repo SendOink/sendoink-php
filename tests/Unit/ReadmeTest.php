@@ -614,7 +614,7 @@ final class ReadmeTest extends TestCase
         self::assertEqualsCanonicalizing($classes, ['SendOinkException', ...array_keys(self::table('| Class | When |'))]);
 
         // Those of the API come first in that file, and are in its docs.
-        $parts = explode('// Of what went wrong on this side', (string) file_get_contents("{$root}/src/ErrorCode.php"));
+        $parts = explode("// The library's own codes.", (string) file_get_contents("{$root}/src/ErrorCode.php"));
         self::assertCount(2, $parts);
         preg_match_all("/ = '(\w+)';/", $parts[1], $codes);
         [$own] = self::said('/The library\'s own codes are (.*?), and those of `Webhook::verify\(\)`, which start with `webhook_`\./');

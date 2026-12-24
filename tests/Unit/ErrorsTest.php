@@ -211,6 +211,24 @@ final class ErrorsTest extends TestCase
         self::assertSame('order-1042', self::thrownBy(fn () => $this->clientWith($http)->inboxes->messages->reply('', self::ID, ['text' => 'x'], 'order-1042'))->idempotencyKey);
     }
 
+    /**
+     * Written out, as the API's own description has them: one that is missing here is one that nobody finds in an editor.
+     */
+    public function test_every_code_of_the_api_is_there(): void
+    {
+        $codes = array_values((new \ReflectionClass(ErrorCode::class))->getConstants());
+
+        self::assertSame([
+            'missing_api_key', 'invalid_api_key', 'invalid_setup_code', 'insufficient_permissions', 'recipient_not_allowed', 'sending_paused', 'sender_frozen', 'not_found',
+            'method_not_allowed', 'idempotency_key_reused', 'webhook_inactive', 'email_not_scheduled', 'suppression_locked', 'invalid_body', 'payload_too_large', 'validation_error',
+            'rate_limit_exceeded', 'daily_quota_exceeded', 'monthly_quota_exceeded', 'plan_limit_reached', 'internal_error', 'service_unavailable', 'http_error',
+        ], array_slice($codes, 0, 23));
+        self::assertSame([
+            'invalid_configuration', 'invalid_request', 'connection_failed', 'timeout', 'invalid_response', 'unexpected_redirect',
+            'webhook_secret_invalid', 'webhook_headers_missing', 'webhook_timestamp_invalid', 'webhook_signature_invalid', 'webhook_body_invalid',
+        ], array_slice($codes, 23));
+    }
+
     public function test_each_code_is_what_its_name_says(): void
     {
         foreach ((new \ReflectionClass(ErrorCode::class))->getConstants() as $name => $code) {
