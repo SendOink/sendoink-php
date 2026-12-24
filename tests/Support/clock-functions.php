@@ -56,4 +56,10 @@ namespace SendOink\Tests\Example
     {
         return Clock::$time ?? \time();
     }
+
+    function sleep(int $seconds): void
+    {
+        Clock::$slept += $seconds;
+        Clock::$time = time() + $seconds;
+    }
 }

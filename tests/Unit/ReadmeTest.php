@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SendOink\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\ExpectationFailedException;
 use SendOink\Exceptions\SendOinkException;
 use SendOink\Http\CurlClient;
 use SendOink\Http\HttpClient;
@@ -28,6 +30,8 @@ final class ReadmeTest extends TestCase
     private const WEBHOOK = "file_get_contents('php://input')";
 
     private const INBOXES = 'inboxes->messages->reply(';
+
+    private const SANDBOX = 'sandbox->emails->list(to: ';
 
     private const REPOSITORY = 'https://github.com/SendOink/sendoink-php';
 
@@ -68,7 +72,7 @@ final class ReadmeTest extends TestCase
     ];
 
     /** The pages of the docs it may lead to. Nothing here can tell whether one is there: open it before you add it. */
-    private const DOCS = ['api', 'authentication', 'domains', 'errors', 'idempotency', 'inboxes', 'laravel', 'moving-from-resend', 'templates'];
+    private const DOCS = ['api', 'authentication', 'domains', 'errors', 'idempotency', 'inboxes', 'laravel', 'moving-from-resend', 'sandbox', 'templates'];
 
     /** Whom it tells people to write to. */
     private const MAILBOXES = ['security@sendoink.com', 'support@sendoink.com'];
@@ -360,6 +364,68 @@ final class ReadmeTest extends TestCase
         self::assertSame(['/inboxes/two/messages/other/reply'], array_values(array_filter($api->answered, static fn (string $path): bool => str_starts_with($path, '/inboxes/two/'))));
     }
 
+    #[TestWith([0])]
+    #[TestWith([1])]
+    #[TestWith([10])]
+    public function test_the_sandbox_example_asks_again_until_the_email_is_there(int $seconds): void
+    {
+        $nothing = FakeHttp::answer(200, ['data' => [], 'has_more' => false]);
+        $http = new FakeHttp(...[...array_fill(0, $seconds, $nothing), ...self::sandboxWith('Welcome to Acme.')]);
+        $app = self::app();
+        self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith($http), 'app' => $app]);
+
+        $list = 'https://api.sendoink.com/sandbox/emails';
+        self::assertSame(
+            [...array_fill(0, $seconds + 1, "{$list}?to=".rawurlencode($app->signedUp[0])), "{$list}/".self::ID],
+            array_column($http->requests, 'url'),
+        );
+        self::assertSame((float) $seconds, Clock::$slept);
+    }
+
+    /**
+     * With no email, or with another, the test that somebody copies from here has to fail.
+     */
+    public function test_the_sandbox_example_gives_up_after_ten_seconds(): void
+    {
+        $http = new FakeHttp(FakeHttp::answer(200, ['data' => [], 'has_more' => false]));
+        $failure = null;
+        // PHP warns first that the list has nothing in it.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+
+        try {
+            self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith($http), 'app' => self::app()]);
+        } catch (\TypeError $failure) {
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertNotNull($failure);
+        self::assertCount(11, $http->requests);
+        self::assertSame(10.0, Clock::$slept);
+    }
+
+    #[TestWith(['Your receipt.'])]
+    #[TestWith([''])]
+    #[TestWith([null])]
+    public function test_the_sandbox_example_fails_when_the_email_says_something_else(?string $text): void
+    {
+        $this->expectException(ExpectationFailedException::class);
+
+        self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith(new FakeHttp(...self::sandboxWith($text))), 'app' => self::app()]);
+    }
+
+    public function test_the_sandbox_example_has_a_new_address_each_time(): void
+    {
+        $app = self::app();
+
+        for ($run = 0; $run < 3; $run++) {
+            self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith(new FakeHttp(...self::sandboxWith('Welcome'))), 'app' => $app]);
+        }
+
+        self::assertCount(3, array_unique($app->signedUp));
+        self::assertSame($app->signedUp, array_filter($app->signedUp, static fn (string $address): bool => filter_var($address, FILTER_VALIDATE_EMAIL) !== false));
+    }
+
     public function test_the_webhook_example_tells_a_forgery_from_a_mistake_of_its_own_server(): void
     {
         $key = str_repeat("\x07", 32);
@@ -444,6 +510,7 @@ final class ReadmeTest extends TestCase
                     // What an example has from the one before it.
                     $before = str_contains($code, '$sendoink = ') ? '' : '$sendoink = new \SendOink\SendOink;';
                     $before .= str_contains($code, '->send($email') && ! str_contains($code, '$email = ') ? "\$email = ['to' => 'leo@example.com'];" : '';
+                    $before .= str_contains($code, '$app->') ? '$app = new class { public function signUp(string $address): void {} };' : '';
                     file_put_contents("{$folder}/{$index}.php", "<?php\n{$before}\n{$code}");
                 }
             }
@@ -476,7 +543,7 @@ final class ReadmeTest extends TestCase
      */
     public function test_every_example_is_run_or_is_known_not_to_be(): void
     {
-        $texts = [...array_column(iterator_to_array(self::examples()), 0), self::WEBHOOK, self::INBOXES, ...self::NOT_RUN];
+        $texts = [...array_column(iterator_to_array(self::examples()), 0), self::WEBHOOK, self::INBOXES, self::SANDBOX, ...self::NOT_RUN];
 
         self::assertCount(count(self::all()), $texts);
 
@@ -500,8 +567,8 @@ final class ReadmeTest extends TestCase
     {
         preg_match_all('/\boink_\w*/', self::readme(), $keys);
 
-        self::assertSame(['oink_live_test'], $keys[0]);
-        self::assertStringContainsString("new SendOink('oink_live_test', httpClient: \$http)", self::example('implements HttpClient'));
+        self::assertSame(['oink_test_key'], $keys[0]);
+        self::assertStringContainsString("new SendOink('oink_test_key', httpClient: \$http)", self::example('implements HttpClient'));
     }
 
     /**
@@ -770,13 +837,41 @@ final class ReadmeTest extends TestCase
         return ['id' => $id, 'received_at' => gmdate('Y-m-d\TH:i:s\Z'), 'subject' => 'Hello', 'is_spam' => false, 'is_sender_verified' => true, 'blocked_reason' => $blockedReason];
     }
 
+    /**
+     * What the API answers when the email is in the sandbox: the list that has it, and then the email.
+     *
+     * @return list<Response>
+     */
+    private static function sandboxWith(?string $text): array
+    {
+        return [FakeHttp::answer(200, ['data' => [['id' => self::ID]], 'has_more' => false]), FakeHttp::answer(200, ['id' => self::ID, 'text' => $text])];
+    }
+
+    /**
+     * The app that the example of the sandbox tests: it only writes down who signed up.
+     */
+    private static function app(): object
+    {
+        return new class
+        {
+            /** @var list<string> */
+            public array $signedUp = [];
+
+            public function signUp(string $address): void
+            {
+                $this->signedUp[] = $address;
+            }
+        };
+    }
+
     private static function isNotRun(string $code): bool
     {
         return array_filter(self::NOT_RUN, static fn (string $text): bool => str_contains($code, $text)) !== [];
     }
 
     /**
-     * Runs an example in a namespace whose time() is the tests' clock.
+     * Runs an example in a namespace whose time() is the tests' clock. PHP skips assert() where php.ini says so, as it does in
+     * production, so here it is PHPUnit's.
      *
      * @param  array<string, mixed>  $variables
      */
@@ -784,7 +879,11 @@ final class ReadmeTest extends TestCase
     {
         (static function () use ($code, $variables): void {
             extract($variables);
-            eval("namespace SendOink\\Tests\\Example;\n".str_replace(['new DateTimeImmutable', ' PHP_EOL'], ['new \DateTimeImmutable', ' \PHP_EOL'], $code));
+            eval("namespace SendOink\\Tests\\Example;\n".str_replace(
+                ['new DateTimeImmutable', ' PHP_EOL', "\nassert("],
+                ['new \DateTimeImmutable', ' \PHP_EOL', "\n\PHPUnit\Framework\Assert::assertTrue("],
+                $code,
+            ));
         })();
     }
 

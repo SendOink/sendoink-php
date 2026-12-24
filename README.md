@@ -427,6 +427,31 @@ connection of its own.
 
 ### In your tests
 
+#### With the sandbox
+
+With a test key in `SENDOINK_API_KEY`, every email that your app sends goes to
+[the sandbox](https://sendoink.com/docs/sandbox), not to its recipients, and your tests can read it there:
+
+```php
+$address = bin2hex(random_bytes(8)).'@example.com';
+$app->signUp($address); // your app, which sends the email
+
+// An app may send in the background: ask again, for ten seconds at most.
+$until = time() + 10;
+
+while (! ($found = $sendoink->sandbox->emails->list(to: $address)['data']) && time() < $until) {
+    sleep(1);
+}
+
+$email = $sendoink->sandbox->emails->get($found[0]['id']);
+assert(str_contains($email['text'] ?? '', 'Welcome'));
+```
+
+With a new address each time, a test never finds the email of an earlier run, or of another test that runs at the same
+time.
+
+#### Without the network
+
 `httpClient` takes anything that implements `SendOink\Http\HttpClient`, so your tests can run without calling the API:
 
 ```php
@@ -448,7 +473,7 @@ $http = new class implements HttpClient
     }
 };
 
-$sendoink = new SendOink('oink_live_test', httpClient: $http);
+$sendoink = new SendOink('oink_test_key', httpClient: $http);
 $sendoink->emails->send(['from' => 'hello@acme.com', 'to' => 'leo@example.com', 'subject' => 'Hi', 'text' => 'Hi']);
 
 assert(str_contains($http->requests[0]->body ?? '', 'leo@example.com'));

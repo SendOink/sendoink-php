@@ -396,6 +396,30 @@ final class LiveTest extends TestCase
         self::assertSame(ErrorCode::NOT_FOUND, self::thrownBy(fn () => $emails->get($sent['id']))->errorCode);
     }
 
+    /**
+     * The example of the README, as it is written there, with an app that sends what it looks for.
+     */
+    public function test_the_readme_finds_in_the_sandbox_the_email_that_an_app_sent(): void
+    {
+        self::assertSame(1, preg_match('/^#### With the sandbox\n.*?^```php\n(.*?)^```\n/ms', (string) file_get_contents(dirname(__DIR__, 2).'/README.md'), $example));
+
+        $sendoink = new SendOink($this->testKey, $this->url, self::TIMEOUT);
+        $app = new class($sendoink)
+        {
+            public function __construct(private readonly SendOink $sendoink) {}
+
+            public function signUp(string $address): void
+            {
+                $this->sendoink->emails->send(['from' => 'Acme <hello@acme.com>', 'to' => $address, 'subject' => 'Your account', 'html' => '<h1>Welcome to Acme</h1>']);
+            }
+        };
+        $email = [];
+        eval($example[1]);
+
+        // Whatever php.ini makes of the assert() that the example ends with.
+        self::assertStringContainsString('Welcome to Acme', $email['text'] ?? '');
+    }
+
     public function test_an_address_chooses_what_becomes_of_an_email_in_the_sandbox(): void
     {
         // Resend's addresses do the same as the sandbox's own, whose domain is the one of its API.
