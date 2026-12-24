@@ -11,9 +11,11 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * Nobody receives a test email: `status` is what would have become of it, and `events` what would have happened to it, oldest
- * first. You choose both by the address you send it to, such as `bounced@sandbox.sendoink.com`. `is_truncated` is whether the
- * text or the HTML is longer than what is here, the first 2 MB of each: `raw()` has all of it.
+ * The emails that were sent with a test key. Nobody received them: `status` says what would have become of an email, and
+ * `events` what would have happened to it, oldest first. The address that you send it to decides both: an email to
+ * `bounced@sandbox.sendoink.com` bounces.
+ *
+ * `is_truncated` says whether `text` or `html` has only its first 2 MB here: `raw()` returns the whole email.
  *
  * @phpstan-import-type EmailStatus from Emails
  * @phpstan-import-type Tag from Emails
@@ -67,15 +69,15 @@ final class SandboxEmails
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists the test emails, newest first, a page at a time. An app that sends in the background may take a moment: list again
-     * until the email is there.
+     * Lists the test emails, newest first, a page at a time. An app that sends in the background may take a moment: list
+     * again until the email is there.
      *
-     * @param  ?string  $to  Only those to this address, in To, Cc or Bcc.
-     * @param  ?string  $subject  Only those with these words in the subject, in any case.
-     * @param  \DateTimeInterface|string|null  $since  Only those that came at this moment or later: a date, or a text such as
-     *                                                 `2026-12-24T19:00:00Z`, with its zone.
-     * @param  ?int  $limit  How many a page has: 1 to 100, 50 when null.
-     * @param  ?string  $after  The id of the last item of the page before.
+     * @param  ?string  $to  Only those sent to this address, in `to`, `cc` or `bcc`.
+     * @param  ?string  $subject  Only those with this text in the subject, in upper or lower case.
+     * @param  \DateTimeInterface|string|null  $since  Only those that came at this time or later: a `DateTimeInterface`, or
+     *                                                 a string such as `2026-12-24T19:00:00Z`, with its time zone.
+     * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
+     * @param  ?string  $after  The id of the last item of a page, to get the page after it.
      * @return array{data: list<TestEmail>, has_more: bool}
      *
      * @throws SendOinkException
@@ -92,7 +94,8 @@ final class SandboxEmails
     }
 
     /**
-     * Every test email, page after page. What it takes is what `list()` takes.
+     * Gives you every test email that `$to`, `$subject` and `$since` find, as in `list()`, newest first, and requests each
+     * page only when you get to it. `$limit` is how many a page has, not how many you get in all.
      *
      * @return \Generator<int, TestEmail, void, void>
      *
@@ -108,7 +111,7 @@ final class SandboxEmails
     }
 
     /**
-     * Reads one test email: its text, HTML, attachments and events.
+     * Returns a test email, with its text, HTML, attachments and events.
      *
      * @return TestEmailWithContent
      *

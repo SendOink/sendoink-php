@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SendOink\Http;
 
 /**
- * What was answered to a request.
+ * The response to a request.
  */
 final class Response
 {
@@ -13,7 +13,8 @@ final class Response
     private readonly array $headers;
 
     /**
-     * @param  array<array-key, string|array<array-key, string>>  $headers  By their names, in any case; a list for one that came more than once.
+     * @param  array<array-key, string|array<array-key, string>>  $headers  By name, in any case. One that came more than
+     *                                                                      once is a list.
      */
     public function __construct(public readonly int $status, array $headers, public readonly string $body)
     {

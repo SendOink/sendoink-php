@@ -8,7 +8,7 @@ use SendOink\Exceptions\InvalidCallException;
 use SendOink\Exceptions\WebhookException;
 
 /**
- * Checks what SendOink posts to your endpoints.
+ * Checks the requests that SendOink sends to your endpoints.
  *
  * Two fields in the `data` of an event are there only when they are `true`. `test`: the event is about an email that was sent
  * with a test key, which nobody received. `is_truncated`: there was more to say than fits in an event, so its lists have only
@@ -44,19 +44,21 @@ final class Webhook
     private const SHORTEST_KEY = 24;
 
     /**
-     * Checks that a request came from SendOink, and gives the event in it.
+     * Checks that a request came from SendOink, and returns the event in it.
      *
-     * `id` is the same each time an event is sent, which may be more than once: keep the ids of those you have handled.
+     * The same event may arrive more than once, always with the same `id`: keep the ids you have handled, and skip the ones
+     * you have seen.
      *
-     * @param  string  $payload  The body exactly as it arrived, as `file_get_contents('php://input')` or Laravel's
-     *                           `$request->getContent()` give it. Decoded and encoded again, its bytes are others.
-     * @param  iterable<array-key, mixed>  $headers  By their names, a text or a list of them each: `getallheaders()`, Laravel's and
-     *                                               Symfony's `$request->headers`, or `getHeaders()` of a PSR-7 request.
-     * @param  string  $secret  The endpoint's `signing_secret`.
+     * @param  string  $payload  The body exactly as it arrived, before anything parses it:
+     *                           `file_get_contents('php://input')`, or `$request->getContent()` in Laravel and Symfony.
+     * @param  iterable<array-key, mixed>  $headers  The request's headers by name, each a string or a list of strings:
+     *                                               `getallheaders()`, `$request->headers` in Laravel and Symfony, or
+     *                                               `getHeaders()` of a PSR-7 request.
+     * @param  string  $secret  The `signing_secret` of the endpoint.
      * @return WebhookEvent
      *
-     * @throws WebhookException when the request is not a webhook of SendOink's, or is an old one.
-     * @throws InvalidCallException when the secret is not one, which is a mistake of this server.
+     * @throws WebhookException if the request does not pass the check.
+     * @throws InvalidCallException if the secret is missing or malformed, which is a mistake on this server.
      */
     public static function verify(#[\SensitiveParameter] string $payload, iterable $headers, #[\SensitiveParameter] string $secret): array
     {

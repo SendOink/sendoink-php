@@ -7,24 +7,23 @@ namespace SendOink;
 use SendOink\Exceptions\InvalidCallException;
 
 /**
- * Files to put in the `attachments` of an email. The API takes them as base64, and PHP has one type for bytes and for text,
- * so nothing can tell which of them a string is: these two are given the one and write the other.
+ * Makes the `attachments` of an email. The API reads the content of a file in base64, and these methods encode it for you.
  *
- * A file with a public address needs neither: `['filename' => 'invoice.pdf', 'path' => 'https://...']`.
+ * A file with a public URL needs neither of them: `['filename' => 'invoice.pdf', 'path' => 'https://...']`.
  *
  * @phpstan-type AttachedFile array{filename: string, content: string, content_type?: string, content_id?: string}
  */
 final class Attachment
 {
     /**
-     * A file of this server.
+     * Makes an attachment of a file on this server.
      *
-     * @param  ?string  $filename  Its own when null. An upload has a made up one: give it the name it came with.
-     * @param  ?string  $contentType  Taken from the filename when null.
+     * @param  ?string  $filename  The file's own name when null. An upload has a temporary one: pass the name it came with.
+     * @param  ?string  $contentType  SendOink takes it from the filename when null.
      * @param  ?string  $contentId  For an image that the HTML shows with `cid:` and this id.
      * @return AttachedFile
      *
-     * @throws InvalidCallException when it cannot be read.
+     * @throws InvalidCallException if the file cannot be read.
      */
     public static function fromFile(string $path, ?string $filename = null, ?string $contentType = null, ?string $contentId = null): array
     {
@@ -39,9 +38,9 @@ final class Attachment
     }
 
     /**
-     * What a file holds, such as a PDF just made.
+     * Makes an attachment of the bytes of a file, such as a PDF that your code has just made.
      *
-     * @param  ?string  $contentType  Taken from the filename when null.
+     * @param  ?string  $contentType  SendOink takes it from the filename when null.
      * @param  ?string  $contentId  For an image that the HTML shows with `cid:` and this id.
      * @return AttachedFile
      */

@@ -5,19 +5,18 @@ declare(strict_types=1);
 namespace SendOink\Http;
 
 /**
- * How the library's requests leave. cURL does it unless you give `new SendOink()` one of yours: for tests, or to go through
- * an HTTP client you have already.
+ * What sends the library's requests: cURL, unless you pass one of your own to `new SendOink()`, for a proxy or for tests.
  *
- * One of yours keeps to three things. It follows no redirect: the request carries your API key. It checks the certificate of
- * whoever answers. And it repeats nothing by itself, unless the request says that it is harmless.
+ * One of your own has three rules to follow. It never follows a redirect, because the request carries your API key. It
+ * always checks the server's certificate. And it never sends a request again by itself, unless the request `isRepeatable`.
  */
 interface HttpClient
 {
     /**
-     * Sends a request once, and gives whatever was answered, whatever its status.
+     * Sends a request once, and returns the response, whatever its status.
      *
-     * @throws NoAnswer when no whole answer came. Only this is taken for a failure to try again after: anything else you
-     *                  throw goes through to whoever called, as it is.
+     * @throws NoAnswer if no complete response came. After this one, the library tries again where that is safe. Any other
+     *                  exception goes straight to the code that called the library.
      */
     public function send(Request $request): Response;
 }

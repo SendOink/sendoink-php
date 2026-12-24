@@ -59,7 +59,7 @@ final class CurlClient implements HttpClient
         [$handle, $this->idle] = [$this->idle, null];
 
         if ($handle !== null && $this->process !== getmypid()) {
-            // Two processes on one connection would read each other's answers.
+            // Two processes on one connection would read each other's responses.
             self::$inherited = [...self::$inherited, $handle];
             $handle = null;
         }
@@ -71,7 +71,7 @@ final class CurlClient implements HttpClient
     }
 
     /**
-     * @param  array<string, list<string>>  $headers  Where the headers of the answer are put.
+     * @param  array<string, list<string>>  $headers  Where the headers of the response are put.
      * @return array<int, mixed>
      */
     private static function options(#[\SensitiveParameter] Request $request, array &$headers): array
@@ -106,7 +106,7 @@ final class CurlClient implements HttpClient
             CURLOPT_FRESH_CONNECT => ! $request->isRepeatable,
             CURLOPT_HEADERFUNCTION => static function (\CurlHandle $handle, string $line) use (&$headers): int {
                 if (str_starts_with($line, 'HTTP/')) {
-                    // The headers of an answer before this one, such as a 100 or a proxy's.
+                    // The headers of a response before this one, such as a 100 or a proxy's.
                     $headers = [];
                 } elseif (str_contains($line, ':')) {
                     [$name, $value] = explode(':', $line, 2);

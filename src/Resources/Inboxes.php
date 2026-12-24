@@ -11,8 +11,10 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * `username` is the address before the @. `frozen_at` is since when an inbox is past your plan's limits, and neither sends
- * nor receives; `paused_until` is until when it takes no mail, after far more of it than it can keep.
+ * Addresses that receive mail for you.
+ *
+ * `username` is the part of the address before the @. `frozen_at` says since when an inbox has been past your plan's limits:
+ * it neither sends nor receives. `paused_until` says until when it receives nothing, after far more mail than it can keep.
  *
  * @phpstan-type Inbox array{
  *     id: string,
@@ -26,7 +28,7 @@ use SendOink\Internal\Transport;
  */
 final class Inboxes
 {
-    /** The mail an inbox received. */
+    /** The emails that an inbox received. */
     public readonly InboxMessages $messages;
 
     /** @internal */
@@ -49,7 +51,8 @@ final class Inboxes
     }
 
     /**
-     * Makes an inbox, or brings back one your team deleted, empty. With no `username`, one is made up.
+     * Creates an inbox, or brings back, empty, one that your team deleted. If you leave `username` out, SendOink makes one
+     * up.
      *
      * @param  array{username?: string|null, display_name?: string|null}  $inbox
      * @return Inbox
@@ -63,6 +66,8 @@ final class Inboxes
     }
 
     /**
+     * Returns an inbox, without its emails.
+     *
      * @return Inbox
      *
      * @throws SendOinkException
@@ -74,7 +79,7 @@ final class Inboxes
     }
 
     /**
-     * Deletes an inbox and all of its mail. The address stays your team's.
+     * Deletes an inbox, and all of its emails. The address stays your team's.
      *
      * @return array{id: string, deleted: true}
      *

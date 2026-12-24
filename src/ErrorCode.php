@@ -84,11 +84,15 @@ final class ErrorCode
     /** What `Webhook::verify()` got is not a signing secret. That is a mistake on this server, not in the request. */
     public const WEBHOOK_SECRET_INVALID = 'webhook_secret_invalid';
 
+    /** The request does not have the headers of a webhook of SendOink, or they were not passed by name. */
     public const WEBHOOK_HEADERS_MISSING = 'webhook_headers_missing';
 
+    /** The timestamp is more than 5 minutes off. A genuine request fails too, when the clock of this server is off. */
     public const WEBHOOK_TIMESTAMP_INVALID = 'webhook_timestamp_invalid';
 
+    /** No signature matches. A genuine request fails too, if its body was changed or the secret is of another endpoint. */
     public const WEBHOOK_SIGNATURE_INVALID = 'webhook_signature_invalid';
 
+    /** The signature is valid, but the body is not an event. */
     public const WEBHOOK_BODY_INVALID = 'webhook_body_invalid';
 }

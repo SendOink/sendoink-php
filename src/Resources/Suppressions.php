@@ -12,7 +12,8 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * The addresses your team's email no longer goes to. `source_id` is the email that put one there.
+ * The addresses that your team's emails no longer go to. `source_id` is the id of the email that put one there, if an email
+ * did.
  *
  * @phpstan-type SuppressionOrigin 'bounce'|'complaint'|'manual'|'unsubscribe'
  * @phpstan-type Suppression array{id: string, email: string, origin: SuppressionOrigin, source_id: ?string, created_at: string}
@@ -25,10 +26,10 @@ final class Suppressions
     /**
      * Lists the addresses, newest first, a page at a time.
      *
-     * @param  ?int  $limit  How many a page has: 1 to 100, 50 when null.
-     * @param  ?string  $after  The id of the last item of the page before.
-     * @param  ?string  $before  The id of the first item of the page after. Not with $after.
-     * @param  ?SuppressionOrigin  $origin  Only those of one origin.
+     * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
+     * @param  ?string  $after  The id of the last item of a page, to get the page after it.
+     * @param  ?string  $before  The id of the first item of a page, to get the page before it. Not together with `$after`.
+     * @param  ?SuppressionOrigin  $origin  Only those with this origin.
      * @return array{data: list<Suppression>, has_more: bool}
      *
      * @throws SendOinkException
@@ -45,9 +46,10 @@ final class Suppressions
     }
 
     /**
-     * Every address, page after page.
+     * Gives you every address, newest first, and requests each page only when you get to it. `$limit` is how many a page
+     * has, not how many you get in all.
      *
-     * @param  ?SuppressionOrigin  $origin
+     * @param  ?SuppressionOrigin  $origin  Only those with this origin.
      * @return \Generator<int, Suppression, void, void>
      *
      * @throws SendOinkException
@@ -59,7 +61,7 @@ final class Suppressions
     }
 
     /**
-     * Adds an address. One already there answers as it is.
+     * Adds an address, and returns it. One that is already there is returned as it is.
      *
      * @param  array{email: string}  $address
      * @return Suppression
@@ -73,7 +75,7 @@ final class Suppressions
     }
 
     /**
-     * Looks an address up, by itself or by its id.
+     * Returns an address of the list, by the address itself or by its id. If it is not there, the call throws `not_found`.
      *
      * @return Suppression
      *
@@ -86,7 +88,8 @@ final class Suppressions
     }
 
     /**
-     * Takes an address off the list, by itself or by its id. One that complained stays: `suppression_locked`.
+     * Takes an address off the list, by the address itself or by its id. One that complained stays, and the call throws
+     * `suppression_locked`.
      *
      * @return array{id: string, deleted: true}
      *

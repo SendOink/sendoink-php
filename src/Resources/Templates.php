@@ -12,8 +12,8 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * A template has a draft, which these calls change, and what was published, which emails are made from. In its text,
- * `{{NAME}}` shows a value as text, and `{{{NAME}}}` puts it in as it comes, HTML and all.
+ * A template has a draft, which these methods change, and a published version, which emails are made from. In its content,
+ * `{{NAME}}` shows a value as text, and `{{{NAME}}}` puts it in as it is, HTML included.
  *
  * @phpstan-type TemplateVariable array{key: string, type: 'string'|'number', fallback_value: string|int|float|null}
  * @phpstan-type Template array{
@@ -70,11 +70,11 @@ final class Templates
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists the templates, newest first, a page at a time, without what they say.
+     * Lists the templates, newest first, a page at a time, without their content.
      *
-     * @param  ?int  $limit  How many a page has: 1 to 100, 50 when null.
-     * @param  ?string  $after  The id of the last item of the page before.
-     * @param  ?string  $before  The id of the first item of the page after. Not with $after.
+     * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
+     * @param  ?string  $after  The id of the last item of a page, to get the page after it.
+     * @param  ?string  $before  The id of the first item of a page, to get the page before it. Not together with `$after`.
      * @return array{data: list<Template>, has_more: bool}
      *
      * @throws SendOinkException
@@ -86,7 +86,8 @@ final class Templates
     }
 
     /**
-     * Every template, page after page.
+     * Gives you every template, newest first, and requests each page only when you get to it. `$limit` is how many a page
+     * has, not how many you get in all.
      *
      * @return \Generator<int, Template, void, void>
      *
@@ -99,7 +100,7 @@ final class Templates
     }
 
     /**
-     * Makes a template, as a draft: publish it before you send with it.
+     * Creates a template, as a draft: publish it before you send with it.
      *
      * @param  NewTemplate  $template
      * @return TemplateWithContent
@@ -113,7 +114,7 @@ final class Templates
     }
 
     /**
-     * Reads a template by its id or its alias, with what its draft says.
+     * Returns a template, by its id or its alias, with the content of its draft.
      *
      * @return TemplateWithContent
      *
@@ -126,7 +127,8 @@ final class Templates
     }
 
     /**
-     * Changes the draft. The name and the alias change at once. null empties a field, and `variables` is the whole list.
+     * Changes the draft of a template. Its name and its alias change at once. `null` empties a field, and `variables`
+     * replaces the whole list.
      *
      * @param  TemplateChanges  $changes
      * @return TemplateWithContent
@@ -140,7 +142,7 @@ final class Templates
     }
 
     /**
-     * Makes the draft what emails are made from.
+     * Publishes the draft: from then on, emails are made from it.
      *
      * @return TemplateWithContent
      *
@@ -153,7 +155,7 @@ final class Templates
     }
 
     /**
-     * Copies a template into a new draft, with no alias.
+     * Copies a template into a new one, which is a draft and has no alias.
      *
      * @return TemplateWithContent
      *
@@ -166,7 +168,7 @@ final class Templates
     }
 
     /**
-     * Deletes a template. Emails already made from it stay as they are.
+     * Deletes a template. Emails that were already made from it do not change.
      *
      * @return array{id: string, deleted: true}
      *

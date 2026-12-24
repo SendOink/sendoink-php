@@ -12,8 +12,10 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * `permission` may be `setup`, which is the key of an AI agent that is setting the team up, for an hour. `token_start` is the
- * first characters of a key, to tell keys apart.
+ * Your team's API keys.
+ *
+ * `token_start` has the first characters of a key, to tell keys apart. A key whose `permission` is `setup` belongs to an AI
+ * agent that is setting SendOink up for your team, and works for an hour.
  *
  * @phpstan-type ApiKey array{
  *     id: string,
@@ -43,11 +45,11 @@ final class ApiKeys
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists the active keys, newest first, a page at a time. Never the keys themselves.
+     * Lists the active keys, newest first, a page at a time. The keys themselves are never in it.
      *
-     * @param  ?int  $limit  How many a page has: 1 to 100, 50 when null.
-     * @param  ?string  $after  The id of the last item of the page before.
-     * @param  ?string  $before  The id of the first item of the page after. Not with $after.
+     * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
+     * @param  ?string  $after  The id of the last item of a page, to get the page after it.
+     * @param  ?string  $before  The id of the first item of a page, to get the page before it. Not together with `$after`.
      * @return array{data: list<ApiKey>, has_more: bool}
      *
      * @throws SendOinkException
@@ -59,7 +61,8 @@ final class ApiKeys
     }
 
     /**
-     * Every active key, page after page.
+     * Gives you every active key, newest first, and requests each page only when you get to it. `$limit` is how many a page
+     * has, not how many you get in all.
      *
      * @return \Generator<int, ApiKey, void, void>
      *
@@ -72,8 +75,8 @@ final class ApiKeys
     }
 
     /**
-     * Makes a key. The key itself is in `token`, this once. It may only send, unless `permission` is `full_access`; with a
-     * `domain_id`, only from that domain.
+     * Creates a key. The key itself is in `token`, and no other response has it. It can only send, unless `permission` is
+     * `full_access`. With a `domain_id`, it can send only from that domain.
      *
      * @param  array{name: string, permission?: 'full_access'|'sending_access', domain_id?: string|null}  $key
      * @return CreatedApiKey
@@ -87,7 +90,7 @@ final class ApiKeys
     }
 
     /**
-     * Stops a key at once.
+     * Revokes a key: it stops working at once.
      *
      * @return array{id: string, revoked: true}
      *

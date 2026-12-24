@@ -18,8 +18,8 @@ use SendOink\Resources\Templates;
 use SendOink\Resources\Webhooks;
 
 /**
- * SendOink's API. Make one with your key, or with none to read it from SENDOINK_API_KEY, and keep it: it keeps the
- * connection from one call to the next, also in a worker that lives for days or forks.
+ * A client of SendOink's API. Make one with your API key, or without it to read `SENDOINK_API_KEY`, and keep it: it reuses
+ * its connection from one call to the next, even in a worker that runs for days or forks.
  */
 final class SendOink
 {
@@ -49,11 +49,11 @@ final class SendOink
     private readonly Transport $transport;
 
     /**
-     * @param  ?string  $apiKey  From SENDOINK_API_KEY when null.
-     * @param  string  $baseUrl  Where the API is.
-     * @param  float  $timeout  The seconds each try may take, its answer included.
-     * @param  int  $maxRetries  How many times to try again what may be tried again: 0 to 10.
-     * @param  ?HttpClient  $httpClient  One of yours, for tests or for a proxy. cURL when null.
+     * @param  ?string  $apiKey  Read from `SENDOINK_API_KEY` when null.
+     * @param  string  $baseUrl  The address of the API.
+     * @param  float  $timeout  How long each try may take, in seconds, its response included.
+     * @param  int  $maxRetries  How many times to try again, from 0 to 10.
+     * @param  ?HttpClient  $httpClient  One of your own, for a proxy or for tests. cURL when null.
      *
      * @throws InvalidCallException
      */
@@ -83,7 +83,8 @@ final class SendOink
     }
 
     /**
-     * The same client with another timeout or number of retries, on the same connection: `$sendoink->with(timeout: 5)->emails`.
+     * Returns a new client with another `timeout` or `maxRetries`, on the same connection. The original does not change. For
+     * one call alone: `$sendoink->with(timeout: 5)->emails->send($email)`.
      *
      * @throws InvalidCallException
      */
@@ -99,7 +100,7 @@ final class SendOink
     }
 
     /**
-     * Refused: it would write the API key wherever the text goes, such as a queue, a cache or a session.
+     * Always throws: a serialized client would take your API key along, to a queue, a cache or a session.
      */
     public function __serialize(): never
     {

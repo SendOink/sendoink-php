@@ -110,6 +110,26 @@ final class PackageTest extends TestCase
         }
     }
 
+    public function test_an_editor_says_what_every_method_of_the_api_does(): void
+    {
+        $said = [];
+
+        foreach (glob(dirname(__DIR__, 2).'/src/Resources/*.php') ?: [] as $file) {
+            $class = new \ReflectionClass('SendOink\\Resources\\'.basename($file, '.php'));
+            $methods = array_filter($class->getMethods(\ReflectionMethod::IS_PUBLIC), static fn (\ReflectionMethod $method): bool => ! $method->isConstructor());
+
+            foreach ([$class, ...$methods] as $one) {
+                $said["{$class->getShortName()} {$one->getName()}"] = (string) $one->getDocComment();
+            }
+        }
+
+        self::assertGreaterThan(50, count($said));
+        // A sentence comes first, before the types.
+        self::assertSame([], array_keys(preg_grep('~\A/\*\*\s+\* [A-Z]~', $said, PREG_GREP_INVERT)));
+        // And what the API gives back is a response, as in the README.
+        self::assertSame([], array_keys(preg_grep('/\banswer/i', $said)));
+    }
+
     public function test_every_action_is_githubs_own_and_held_to_a_commit(): void
     {
         $workflows = glob(dirname(__DIR__, 2).'/.github/workflows/*') ?: [];

@@ -11,8 +11,10 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * `frozen_at` is since when a domain is past your plan's limits and sends nothing. A record's `problem` is what is wrong with
- * it and how to put it right, and `found` what the last check saw in its place.
+ * The domains that your team sends from.
+ *
+ * `frozen_at` says since when a domain has been past your plan's limits: it sends nothing. A record's `problem` says what is
+ * wrong with it and how to fix it, and `found` is what the last check found in its place.
  *
  * @phpstan-type DomainStatus 'not_started'|'pending'|'verified'|'temporary_failure'|'failed'
  * @phpstan-type DomainRecord array{
@@ -58,7 +60,7 @@ final class Domains
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists every domain, newest first, without its records.
+     * Lists every domain, newest first, without its DNS records.
      *
      * @return array{data: list<Domain>}
      *
@@ -71,7 +73,8 @@ final class Domains
     }
 
     /**
-     * Adds a domain. The answer has the records to publish. `return_path` is the label of one of them, `bounces` when left out.
+     * Adds a domain, and returns it with the DNS records to publish. `return_path` is the label of one of them, `bounces` if
+     * you leave it out.
      *
      * @param  array{name: string, return_path?: string|null, open_tracking?: bool, click_tracking?: bool}  $domain
      * @return DomainWithRecords
@@ -85,7 +88,7 @@ final class Domains
     }
 
     /**
-     * Reads a domain, its records and their problems.
+     * Returns a domain, with its DNS records and what is wrong with them.
      *
      * @return DomainWithRecords
      *
@@ -112,7 +115,7 @@ final class Domains
     }
 
     /**
-     * Checks its DNS records now.
+     * Checks a domain's DNS records now, and returns the domain with what it found.
      *
      * @return DomainWithRecords
      *
@@ -125,8 +128,8 @@ final class Domains
     }
 
     /**
-     * Gives the link that adds its records with one click, when its DNS provider can (`supported`). When it cannot, copy the
-     * records by hand. Give the link only to whoever manages the domain's DNS.
+     * Returns the link that adds a domain's DNS records with one click, if its DNS provider supports that. If not,
+     * `supported` is `false`: copy the records by hand. Give the link only to whoever manages the domain's DNS.
      *
      * @return array{supported: bool, dns_provider: ?string, links: list<array{purpose: 'mail', url: string}>}
      *

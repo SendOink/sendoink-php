@@ -11,8 +11,10 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * The endpoints of yours that SendOink posts events to. `disabled_reason` is why SendOink turned one off, and null when you
- * did; `frozen_at` is since when it is past your plan's limits and gets nothing.
+ * Your endpoints, which SendOink sends events to.
+ *
+ * `disabled_reason` says why SendOink disabled an endpoint, and is `null` if you did. `frozen_at` says since when one has
+ * been past your plan's limits: it gets no events.
  *
  * @phpstan-type WebhookEventType 'email.scheduled'|'email.sent'|'email.delivered'|'email.delivery_delayed'|'email.bounced'|'email.complained'|'email.failed'|'email.suppressed'|'email.opened'|'email.clicked'|'email.received'|'domain.created'|'domain.updated'|'domain.deleted'|'suppression.added'|'suppression.removed'
  * @phpstan-type Webhook array{
@@ -41,7 +43,7 @@ final class Webhooks
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists every endpoint, newest first, without its secret.
+     * Lists every endpoint, newest first, without its signing secret.
      *
      * @return array{data: list<Webhook>}
      *
@@ -54,8 +56,8 @@ final class Webhooks
     }
 
     /**
-     * Adds an endpoint, at an `https://` address anybody can reach. The answer has its `signing_secret`, which
-     * `SendOink\Webhook::verify()` checks each event with.
+     * Adds an endpoint, at a public `https://` address, and returns it with its `signing_secret`, which
+     * `SendOink\Webhook::verify()` checks each request with.
      *
      * @param  array{endpoint: string, events: array<int, WebhookEventType>}  $webhook
      * @return WebhookWithSecret
@@ -69,7 +71,7 @@ final class Webhooks
     }
 
     /**
-     * Reads an endpoint, its signing secret included.
+     * Returns an endpoint, with its signing secret.
      *
      * @return WebhookWithSecret
      *
@@ -82,7 +84,7 @@ final class Webhooks
     }
 
     /**
-     * Changes the address, the events or the status.
+     * Changes the address, the events or the status of an endpoint.
      *
      * @param  array{endpoint?: string, events?: array<int, WebhookEventType>, status?: 'enabled'|'disabled'}  $changes
      * @return WebhookWithSecret
@@ -96,8 +98,9 @@ final class Webhooks
     }
 
     /**
-     * Sends again what failed in the last 7 days, or since a time in them: up to 1,000 deliveries a call. While `has_more` is
-     * true there are more of them: call it again.
+     * Sends again the deliveries that failed in the last 7 days, or since a time within them: up to 1,000 a call, the oldest
+     * first. While `has_more` is `true`, there are more: call it again. If `replayed` is 0 too, wait until some of them have
+     * gone out.
      *
      * @return array{replayed: int, has_more: bool}
      *
@@ -110,7 +113,7 @@ final class Webhooks
     }
 
     /**
-     * Gives the endpoint a new secret. The one before signs too, for 24 hours.
+     * Gives an endpoint a new signing secret, and returns it. For 24 hours, the old one works too.
      *
      * @return WebhookWithSecret
      *
@@ -124,7 +127,7 @@ final class Webhooks
     }
 
     /**
-     * Deletes an endpoint, and its log of deliveries.
+     * Deletes an endpoint, and its delivery log.
      *
      * @return array{id: string, deleted: true}
      *

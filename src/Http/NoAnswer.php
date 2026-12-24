@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace SendOink\Http;
 
 /**
- * What an HttpClient throws when no whole answer came. Whoever calls the library gets a TransportException made from it.
+ * What an `HttpClient` throws if no complete response came. The code that called the library gets a `TransportException`
+ * made from it.
  */
 final class NoAnswer extends \RuntimeException
 {
     /**
-     * @param  string  $reason  In a few words, for a person to read. The API key is taken out of it, and nothing else.
-     * @param  bool  $tookTooLong  Whether the time of the request ran out.
-     * @param  bool  $neverLeft  Whether not one byte of the request was sent, so that it cannot have been done. Only when it
-     *                           is certain: a call that would do more when done twice is then tried again.
+     * @param  string  $reason  What went wrong, in a few words. It becomes part of the exception's message, and only the API
+     *                          key is taken out of it.
+     * @param  bool  $tookTooLong  Whether the request ran out of time.
+     * @param  bool  $neverLeft  Whether not one byte of the request was sent, so the API cannot have done it. Say `true`
+     *                           only if you are certain: the library then tries again even a call that is not safe to run
+     *                           twice.
      */
     public function __construct(string $reason, public readonly bool $tookTooLong = false, public readonly bool $neverLeft = false)
     {

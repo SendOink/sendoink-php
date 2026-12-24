@@ -12,13 +12,16 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * What a sender wrote is untrusted: never show the HTML outside a sandbox. `is_sender_verified` is whether an email really
- * came from the domain in its `from`, and `blocked_reason` why its content was not kept. Of the checks in `verdicts`, `none`
- * means that the sender's domain gave nothing to check it by, and `unknown` that the check gave no answer.
+ * The emails that an inbox received. Treat them as untrusted: a stranger wrote them. Never show their HTML outside a
+ * sandbox.
  *
- * `is_parsed` is `false` for an email that SendOink could not read, which is rare, or did not keep: its text, its attachments
- * and most of its addresses are empty then, whatever it holds. `is_truncated` is whether an email has more than is here, such
- * as a text or an HTML of over 2 MB: `raw()` has all of it.
+ * `is_sender_verified` says whether an email really came from the domain in its `from`, and `blocked_reason` says why its
+ * content was not kept. In `verdicts`, `none` means that the sender's domain gave nothing to check the email by, and
+ * `unknown` that the check gave no result.
+ *
+ * `is_parsed` is `false` for an email that SendOink could not read, which is rare, or did not keep: its text, its
+ * attachments and most of its addresses are empty then, whatever the email has. `is_truncated` says whether an email has
+ * more than is here, such as text or HTML of over 2 MB: `raw()` returns all of it.
  *
  * @phpstan-import-type AcceptedEmail from Emails
  * @phpstan-import-type Attachment from Emails
@@ -70,10 +73,10 @@ final class InboxMessages
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists an inbox's mail, newest first, a page at a time.
+     * Lists the emails of an inbox, newest first, a page at a time.
      *
-     * @param  ?int  $limit  How many a page has: 1 to 100, 50 when null.
-     * @param  ?string  $after  The id of the last item of the page before.
+     * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
+     * @param  ?string  $after  The id of the last item of a page, to get the page after it.
      * @return array{data: list<ReceivedMessage>, has_more: bool}
      *
      * @throws SendOinkException
@@ -90,7 +93,8 @@ final class InboxMessages
     }
 
     /**
-     * Every email of an inbox, page after page.
+     * Gives you every email of an inbox, newest first, and requests each page only when you get to it. `$limit` is how many
+     * a page has, not how many you get in all.
      *
      * @return \Generator<int, ReceivedMessage, void, void>
      *
@@ -103,7 +107,7 @@ final class InboxMessages
     }
 
     /**
-     * Reads one email: its text, HTML, attachments and checks.
+     * Returns an email, with its text, HTML, attachments and checks.
      *
      * @return ReceivedMessageWithContent
      *
@@ -116,8 +120,8 @@ final class InboxMessages
     }
 
     /**
-     * Answers an email, in its thread: the recipient and the subject come from it. Only to a verified sender, or to somebody
-     * of your team.
+     * Replies to an email, in its thread: the recipient and the subject come from it. An inbox can reply only to a verified
+     * sender or to somebody on your team, and never to spam.
      *
      * @param  array{html?: string|\Stringable|null, text?: string|\Stringable|null, attachments?: array<int, Attachment>, scheduled_at?: \DateTimeInterface|string|null}  $reply
      * @param  ?string  $idempotencyKey  As in `emails->send()`.
@@ -149,8 +153,8 @@ final class InboxMessages
     }
 
     /**
-     * Downloads the bytes of one attachment, by its `index` in the email. The filename is the sender's: never write to a path
-     * made from it.
+     * Downloads the bytes of one attachment, by its `index` in the email. The sender chose its filename: never write to a
+     * path made from it.
      *
      * @throws SendOinkException
      */

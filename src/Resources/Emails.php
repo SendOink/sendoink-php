@@ -11,7 +11,9 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * `test` is `true` in an email that was sent with a test key, which nobody received. Other emails do not have it.
+ * Sends emails, and tells you where each one stands.
+ *
+ * `test` is `true` in an email that was sent with a test key, which nobody received. Other emails do not have the field.
  *
  * @phpstan-type Addresses string|\Stringable|array<int, string|\Stringable>
  * @phpstan-type Tag array{name: string, value: string}
@@ -70,20 +72,22 @@ final class Emails
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Sends an email, now or at `scheduled_at`. Accepted is not delivered: follow it with `get()` or webhooks.
+     * Sends an email, now or at `scheduled_at`. Accepted does not mean delivered: `get()` tells you where the email stands,
+     * and webhooks tell you as it happens.
      *
      * - `from`: `Acme <hello@acme.com>`, on a verified domain of your team, or one of its inboxes.
      * - `to`, `cc`, `bcc`, `reply_to`: an address or a list of them, up to 50 recipients in all.
-     * - `html`, `text` or both. SendOink writes the text from the HTML when there is none.
-     * - `template`: a published one, by its `id` or alias, with the `variables` it asks for.
-     * - `attachments`: made with `SendOink\Attachment`, or a `filename` and the public `path` to fetch it from.
+     * - `html`, `text` or both. SendOink makes the text from the HTML if you leave it out.
+     * - `template`: one that you have published, by its id or its alias in `id`, with the `variables` it asks for.
+     * - `attachments`: made with `SendOink\Attachment`, or a `filename` and a public URL in `path`, which SendOink downloads
+     *   the file from.
      * - `tags`: labels that come back in every webhook about the email.
-     * - `scheduled_at`: a date, or words such as `in 2 hours`. Up to 30 days ahead.
+     * - `scheduled_at`: a `DateTimeInterface`, or words such as `in 2 hours`. Up to 30 days ahead.
      *
      * @param  NewEmail  $email
-     * @param  ?string  $idempotencyKey  The same key sends the email once, however many times it is sent with it, for 30 days.
-     *                                   Give one when your own code may run again, such as a queued job: made by the library,
-     *                                   it covers the retries of one call alone.
+     * @param  ?string  $idempotencyKey  For 30 days, the same key never sends a second email. Pass one when your own code
+     *                                   may run twice, as a job in a queue may: the key that the library makes covers only
+     *                                   the retries of one call.
      * @return AcceptedEmail
      *
      * @throws SendOinkException
@@ -99,10 +103,11 @@ final class Emails
     }
 
     /**
-     * Sends up to 100 emails, all of them or none. The ids come in the order of the list. None may have attachments.
+     * Sends up to 100 emails, without attachments. Either all of them are accepted, or none is. The ids are in the order of
+     * the list.
      *
      * @param  array<int, BatchEmail>  $emails
-     * @param  ?string  $idempotencyKey  One for all of them: see `send()`.
+     * @param  ?string  $idempotencyKey  One key for all of them: see `send()`.
      * @return array{data: list<AcceptedEmail>}
      *
      * @throws SendOinkException
@@ -118,7 +123,7 @@ final class Emails
     }
 
     /**
-     * Reads where an email stands, and never what it says.
+     * Returns an email and where it stands, without its text, HTML and attachments.
      *
      * @return Email
      *
@@ -144,7 +149,7 @@ final class Emails
     }
 
     /**
-     * Cancels a scheduled email, for good. Canceling it twice gives the same answer.
+     * Cancels a scheduled email, for good. Canceling it again returns the same.
      *
      * @return array{id: string, status: 'canceled', scheduled_at: string}
      *
