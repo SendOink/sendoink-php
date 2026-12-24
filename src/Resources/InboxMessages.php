@@ -16,6 +16,10 @@ use SendOink\Internal\Transport;
  * came from the domain in its `from`, and `blocked_reason` why its content was not kept. Of the checks in `verdicts`, `none`
  * means that the sender's domain gave nothing to check it by, and `unknown` that the check gave no answer.
  *
+ * `is_parsed` is `false` for an email that SendOink could not read, which is rare, or did not keep: its text, its attachments
+ * and most of its addresses are empty then, whatever it holds. `is_truncated` is whether an email has more than is here, such
+ * as a text or an HTML of over 2 MB: `raw()` has all of it.
+ *
  * @phpstan-import-type AcceptedEmail from Emails
  * @phpstan-import-type Attachment from Emails
  *
@@ -31,6 +35,7 @@ use SendOink\Internal\Transport;
  *     attachment_count: int,
  *     is_spam: bool,
  *     is_sender_verified: bool,
+ *     is_parsed: bool,
  *     blocked_reason: 'virus'|'quota_exceeded'|'storage_full'|'inbox_frozen'|null,
  *     size_bytes: int,
  *     received_at: string,
@@ -45,6 +50,7 @@ use SendOink\Internal\Transport;
  *     attachment_count: int,
  *     is_spam: bool,
  *     is_sender_verified: bool,
+ *     is_parsed: bool,
  *     blocked_reason: 'virus'|'quota_exceeded'|'storage_full'|'inbox_frozen'|null,
  *     size_bytes: int,
  *     received_at: string,
@@ -53,6 +59,7 @@ use SendOink\Internal\Transport;
  *     message_id: ?string,
  *     text: ?string,
  *     html: ?string,
+ *     is_truncated: bool,
  *     attachments: list<ReceivedAttachment>,
  *     verdicts: array{spam: ?Verdict, virus: ?Verdict, spf: ?Verdict, dkim: ?Verdict, dmarc: ?Verdict},
  * }

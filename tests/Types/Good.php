@@ -43,6 +43,7 @@ function emails(SendOink $sendoink, \Stringable $view): string
     }
 
     $email = $sendoink->emails->get('id');
+    echo $email['test'] ?? false ? 'a test' : 'a real one';
     // Every status by its name, and no other: with one missing, PHPStan says that the match may find none.
     $isOver = match ($email['status']) {
         'scheduled', 'queued', 'sending', 'sent', 'delivery_delayed' => false,
@@ -62,7 +63,7 @@ function others(SendOink $sendoink): int
 
     foreach ($sendoink->inboxes->messages->listAll('inbox') as $message) {
         $full = $sendoink->inboxes->messages->get($message['inbox_id'], $message['id']);
-        $total += strlen($full['text'] ?? '');
+        $total += strlen($full['text'] ?? '') + ($message['is_parsed'] && ! $full['is_truncated'] ? 1 : 0);
 
         foreach ($full['attachments'] as $attachment) {
             $total += strlen($sendoink->inboxes->messages->attachment($message['inbox_id'], $message['id'], $attachment['index']));
@@ -139,11 +140,81 @@ function webhooks(string $body, iterable $headers): string
     return match ($event['type']) {
         'email.bounced' => $event['data']['bounce']['message'] ?? $event['data']['email_id'],
         'email.clicked' => $event['data']['click']['link'] ?? '',
-        'email.received' => $event['data']['inbox_id'],
+        'email.received' => $event['data']['is_parsed'] ? $event['data']['inbox_id'] : '',
         'domain.updated' => $event['data']['records'][0]['name'] ?? $event['data']['name'],
         'suppression.added' => $event['data']['email'],
         default => $event['id'],
     };
+}
+
+/**
+ * The two fields that an event may have, looked for in each type by itself: in one without them, PHPStan says that they are not
+ * there.
+ */
+function testsAndTruncatedEvents(string $body): bool
+{
+    $event = Webhook::verify($body, [], 'whsec_x');
+
+    $isTest = match ($event['type']) {
+        'email.scheduled' => $event['data']['test'] ?? false,
+        'email.sent', 'email.delivered', 'email.delivery_delayed', 'email.complained' => $event['data']['test'] ?? false,
+        'email.bounced' => $event['data']['test'] ?? false,
+        'email.failed' => $event['data']['test'] ?? false,
+        'email.suppressed' => $event['data']['test'] ?? false,
+        'email.opened' => $event['data']['test'] ?? false,
+        'email.clicked' => $event['data']['test'] ?? false,
+        'email.received', 'domain.created', 'domain.updated', 'domain.deleted', 'suppression.added', 'suppression.removed' => false,
+    };
+
+    return $isTest || match ($event['type']) {
+        'email.scheduled' => $event['data']['is_truncated'] ?? false,
+        'email.sent', 'email.delivered', 'email.delivery_delayed', 'email.complained' => $event['data']['is_truncated'] ?? false,
+        'email.bounced' => $event['data']['is_truncated'] ?? false,
+        'email.failed' => $event['data']['is_truncated'] ?? false,
+        'email.suppressed' => $event['data']['is_truncated'] ?? false,
+        'email.opened' => $event['data']['is_truncated'] ?? false,
+        'email.clicked' => $event['data']['is_truncated'] ?? false,
+        'email.received' => $event['data']['is_truncated'] ?? false,
+        'domain.created', 'domain.updated', 'domain.deleted' => $event['data']['is_truncated'] ?? false,
+        'suppression.added', 'suppression.removed' => $event['data']['is_truncated'] ?? false,
+    };
+}
+
+/**
+ * Whoever takes a domain or an address as the API returns it takes the one of an event too.
+ *
+ * @phpstan-import-type DomainWithRecords from \SendOink\Resources\Domains
+ * @phpstan-import-type Suppression from \SendOink\Resources\Suppressions
+ */
+final class Copies
+{
+    /** @var array<string, DomainWithRecords|Suppression> */
+    private array $copies = [];
+
+    public function keep(string $body): int
+    {
+        $event = Webhook::verify($body, [], 'whsec_x');
+
+        match ($event['type']) {
+            'domain.created', 'domain.updated', 'domain.deleted' => $this->domain($event['data']),
+            'suppression.added', 'suppression.removed' => $this->suppression($event['data']),
+            default => null,
+        };
+
+        return count($this->copies);
+    }
+
+    /** @param DomainWithRecords $domain */
+    private function domain(array $domain): void
+    {
+        $this->copies[$domain['id']] = $domain;
+    }
+
+    /** @param Suppression $suppression */
+    private function suppression(array $suppression): void
+    {
+        $this->copies[$suppression['id']] = $suppression;
+    }
 }
 
 final class Recorded implements HttpClient

@@ -11,6 +11,8 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
+ * `test` is `true` in an email that was sent with a test key, which nobody received. Other emails do not have it.
+ *
  * @phpstan-type Addresses string|\Stringable|array<int, string|\Stringable>
  * @phpstan-type Tag array{name: string, value: string}
  * @phpstan-type Attachment array{filename: string, content?: string, path?: string, content_type?: string|null, content_id?: string|null}
@@ -59,6 +61,7 @@ use SendOink\Internal\Transport;
  *     created_at: string,
  *     scheduled_at: ?string,
  *     sent_at: ?string,
+ *     test?: true,
  * }
  */
 final class Emails

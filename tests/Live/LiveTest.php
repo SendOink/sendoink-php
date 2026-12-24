@@ -337,6 +337,7 @@ final class LiveTest extends TestCase
         self::assertSame($messages->list($this->inbox)['data'], $all);
 
         $message = $messages->get($this->inbox, $all[0]['id']);
+        self::assertSame([true, true, false], [$all[0]['is_parsed'], $message['is_parsed'], $message['is_truncated']]);
         $file = $message['attachments'][0];
         self::assertSame($file['size_bytes'], strlen($messages->attachment($this->inbox, $message['id'], $file['index'])));
         self::assertMatchesRegularExpression('/\A[\w-]+:.*\r\n/', $messages->raw($this->inbox, $message['id']));

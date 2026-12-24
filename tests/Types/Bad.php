@@ -30,6 +30,7 @@ $sendoink->sandbox->emails->list(since: 1798000000); // refused: a time as a num
 $sendoink->sandbox->emails->clear('id'); // refused: it deletes them all, whatever it is given
 $sendoink->requests; // refused: a resource there is not
 echo $sendoink->emails->get('id')['html']; // refused: the API never says what an email says
+echo $sendoink->emails->get('id')['test']; // refused: only a test email has it
 echo $sendoink->webhooks->list()['data'][0]['signing_secret']; // refused: lists have no secrets
 echo $sendoink->sandbox->emails->list()['data'][0]['text']; // refused: lists do not say what an email says
 echo $sendoink->sandbox->emails->get('id')['test'] === false; // refused: there it is always true
@@ -39,3 +40,4 @@ echo strlen($sendoink->inboxes->messages->get('a', 'b')['text']); // refused: it
 $sendoink->emails = $sendoink->emails; // refused: read only
 Webhook::verify('x', 'x', 'x'); // refused: headers that are a text
 echo Webhook::verify('x', [], 'x')['data']['bounce']; // refused: not every event has it
+echo Webhook::verify('x', [], 'x')['data']['is_truncated']; // refused: only an event that was cut has it
