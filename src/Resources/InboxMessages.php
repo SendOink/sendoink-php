@@ -121,7 +121,7 @@ final class InboxMessages
 
     /**
      * Replies to an email, in its thread: the recipient and the subject come from it. An inbox can reply only to a verified
-     * sender or to somebody on your team, and never to spam.
+     * sender whose email is not spam, or to somebody on your team.
      *
      * @param  array{html?: string|\Stringable|null, text?: string|\Stringable|null, attachments?: array<int, Attachment>, scheduled_at?: \DateTimeInterface|string|null}  $reply
      * @param  ?string  $idempotencyKey  As in `emails->send()`.
