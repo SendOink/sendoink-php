@@ -477,7 +477,7 @@ $http = new class implements HttpClient
 $sendoink = new SendOink('oink_test_key', httpClient: $http);
 $sendoink->emails->send(['from' => 'hello@acme.com', 'to' => 'leo@example.com', 'subject' => 'Hi', 'text' => 'Hi']);
 
-assert(str_contains($http->requests[0]->body ?? '', 'leo@example.com'));
+$this->assertStringContainsString('leo@example.com', $http->requests[0]->body ?? '');
 ```
 
 ## Security

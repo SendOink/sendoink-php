@@ -406,9 +406,6 @@ final class ReadmeTest extends TestCase
     public function test_the_sandbox_example_fails_when_the_email_says_something_else(?string $text): void
     {
         $code = self::example(self::SANDBOX);
-        // PHP passes over assert() where php.ini says so, as the one for production does: the test would pass with any email.
-        self::assertStringNotContainsString("\nassert(", $code);
-
         $this->expectException(ExpectationFailedException::class);
         $this->expectExceptionMessage(' contains "Welcome"');
 
@@ -499,6 +496,14 @@ final class ReadmeTest extends TestCase
         }
     }
 
+    public function test_no_example_ends_in_an_assert_that_php_passes_over(): void
+    {
+        // Where php.ini says so, as the one for production does: a test copied from here would pass whatever was sent.
+        foreach (self::all() as $code) {
+            self::assertDoesNotMatchRegularExpression('/^\s*assert\(/m', $code);
+        }
+    }
+
     public function test_phpstan_finds_nothing_wrong_in_the_examples(): void
     {
         $root = dirname(__DIR__, 2);
@@ -512,9 +517,10 @@ final class ReadmeTest extends TestCase
                     $before = str_contains($code, '$sendoink = ') ? '' : '$sendoink = new \SendOink\SendOink;';
                     $before .= str_contains($code, '->send($email') && ! str_contains($code, '$email = ') ? "\$email = ['to' => 'leo@example.com'];" : '';
                     $before .= str_contains($code, '$app->') ? '$app = new class { public function signUp(string $address): void {} };' : '';
-                    // One with PHPUnit's assertions is a piece of a test, and is read inside one.
-                    [$start, $end] = str_contains($code, '$this->assert') ? ['final class SignUpTest extends \PHPUnit\Framework\TestCase { public function test_it(): void {', '} }'] : ['', ''];
-                    file_put_contents("{$folder}/{$index}.php", "<?php\n{$start}{$before}\n{$code}{$end}");
+                    // One with PHPUnit's assertions is a piece of a test, and is read inside one, under what it says that it uses.
+                    [$start, $end, $uses] = str_contains($code, '$this->assert') ? ['final class SignUpTest extends \PHPUnit\Framework\TestCase { public function test_it(): void {', '} }', '/^(?:use [^;]+;\s+)*/'] : ['', '', '/^/'];
+                    $code = (string) preg_replace($uses, "\$0{$start}{$before}\n", $code, 1);
+                    file_put_contents("{$folder}/{$index}.php", "<?php\n{$code}{$end}");
                 }
             }
 
@@ -884,8 +890,7 @@ final class ReadmeTest extends TestCase
     }
 
     /**
-     * Runs an example in a namespace whose time() is the tests' clock, as a part of this test. PHP skips assert() where php.ini
-     * says so, as it does in production, so here it is PHPUnit's.
+     * Runs an example in a namespace whose time() is the tests' clock, as a part of this test.
      *
      * @param  array<string, mixed>  $variables
      */
@@ -894,8 +899,8 @@ final class ReadmeTest extends TestCase
         (function () use ($code, $variables): void {
             extract($variables);
             eval("namespace SendOink\\Tests\\Example;\n".str_replace(
-                ['new DateTimeImmutable', ' PHP_EOL', "\nassert("],
-                ['new \DateTimeImmutable', ' \PHP_EOL', "\n\PHPUnit\Framework\Assert::assertTrue("],
+                ['new DateTimeImmutable', ' PHP_EOL'],
+                ['new \DateTimeImmutable', ' \PHP_EOL'],
                 $code,
             ));
         })();

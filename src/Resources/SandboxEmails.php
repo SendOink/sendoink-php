@@ -146,7 +146,8 @@ final class SandboxEmails
     }
 
     /**
-     * Downloads the bytes of one attachment, by its `index` in the email.
+     * Downloads the bytes of one attachment, by its `index` in the email. That may not be its place in the list you sent:
+     * the images that the HTML shows come first.
      *
      * @throws SendOinkException
      */
