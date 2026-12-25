@@ -33,7 +33,7 @@ final class Pages
             $last = $page['data'][array_key_last($page['data']) ?? 0]['id'] ?? null;
 
             // Without a new place to go on from, it would ask for the same page for ever.
-            if ($page['has_more'] && ($last === null || $last === $after)) {
+            if ($page['has_more'] && (! is_string($last) || $last === $after)) {
                 throw new TransportException(ErrorCode::INVALID_RESPONSE, 'The API said that there is another page, but gave no id to request it with.');
             }
 
