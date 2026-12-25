@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SendOink\Resources;
 
+use SendOink\ErrorCode;
+use SendOink\Exceptions\InvalidCallException;
 use SendOink\Exceptions\SendOinkException;
 use SendOink\Internal\Answer;
 use SendOink\Internal\Pages;
@@ -86,6 +88,13 @@ final class SandboxEmails
      */
     public function list(?string $to = null, ?string $subject = null, \DateTimeInterface|string|null $since = null, ?int $limit = null, ?string $after = null): array
     {
+        foreach (['to' => $to, 'subject' => $subject, 'since' => $since] as $name => $given) {
+            // The API takes it for none: a test whose address came out empty would read the email of another test, and pass.
+            if (is_string($given) && preg_match('/\A\s*\z/u', $given) === 1) {
+                throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "{$name} cannot be empty. Leave it out to list every test email.");
+            }
+        }
+
         /** @var array{data: list<TestEmail>, has_more: bool} */
         return $this->transport->request(
             'GET',

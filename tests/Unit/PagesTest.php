@@ -6,6 +6,7 @@ namespace SendOink\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use SendOink\ErrorCode;
+use SendOink\Exceptions\InvalidCallException;
 use SendOink\SendOink;
 use SendOink\Tests\Support\FakeHttp;
 use SendOink\Tests\TestCase;
@@ -151,6 +152,54 @@ final class PagesTest extends TestCase
 
         // The caller's own stays as it was, zone and all.
         self::assertSame('2026-12-31T23:59:59.999999-03:00', $newYear->format('Y-m-d\TH:i:s.uP'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function blanks(): iterable
+    {
+        yield 'nothing' => [''];
+        yield 'a space' => [' '];
+        yield 'a tab and a line break' => ["\t\r\n"];
+        yield 'spaces of other alphabets' => ["\u{a0}\u{3000}\u{2028}"];
+    }
+
+    /**
+     * With no filter the list has every test email: a test whose address came out empty would read another's, and pass.
+     */
+    #[DataProvider('blanks')]
+    public function test_a_filter_that_came_out_empty_is_refused(string $blank): void
+    {
+        $http = new FakeHttp(self::page(['of another test'], false));
+        $emails = $this->clientWith($http)->sandbox->emails;
+
+        foreach (['to', 'subject', 'since'] as $name) {
+            // The one beside it is right.
+            $given = [$name => $blank] + ['to' => 'leo@example.com'];
+
+            foreach ([fn () => $emails->list(...$given), fn () => iterator_to_array($emails->listAll(...$given))] as $call) {
+                $exception = self::thrownBy($call);
+
+                self::assertInstanceOf(InvalidCallException::class, $exception);
+                self::assertSame([ErrorCode::INVALID_REQUEST, "{$name} cannot be empty. Leave it out to list every test email."], [$exception->errorCode, $exception->getMessage()]);
+            }
+        }
+
+        self::assertSame([], $http->requests);
+    }
+
+    public function test_a_filter_that_only_looks_empty_goes_as_it_is(): void
+    {
+        $http = new FakeHttp(self::page([], false));
+        $emails = $this->clientWith($http)->sandbox->emails;
+        $emails->list(to: ' leo@example.com ', subject: '0');
+        // What is not text at all, the API says.
+        $emails->list(subject: " \xff");
+        // An id that is empty is no filter: it is where the list begins.
+        $emails->list(after: '');
+
+        self::assertSame(['/sandbox/emails?to=%20leo%40example.com%20&subject=0', '/sandbox/emails?subject=%20%FF', '/sandbox/emails?after='], self::paths($http));
     }
 
     public function test_a_page_is_asked_for_by_what_comes_after_it_too(): void
