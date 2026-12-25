@@ -17,6 +17,9 @@ final class PackageTest extends TestCase
         self::assertMatchesRegularExpression('/\A\d+\.\d+\.\d+\z/', SendOink::VERSION);
         // Packagist takes the version from the tag, and one written here could say another.
         self::assertArrayNotHasKey('version', self::manifest());
+
+        // GitHub's page of a version is made from what is said here, once its tag is out and can no longer move.
+        self::assertNotContains('', array_map(trim(...), (array) preg_split('/^## .+$/m', self::read('CHANGELOG.md'))));
     }
 
     public function test_it_needs_php_and_two_of_its_extensions_alone(): void

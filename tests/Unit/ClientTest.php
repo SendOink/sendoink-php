@@ -172,6 +172,16 @@ final class ClientTest extends TestCase
         self::assertSame(['Bearer '.self::KEY], array_values(array_unique(array_map(static fn ($request): string => $request->headers()['Authorization'], $http->requests))));
     }
 
+    public function test_every_method_goes_by_the_settings_of_its_client(): void
+    {
+        foreach (RequestsTest::calls() as $name => [$call]) {
+            $http = new FakeHttp(FakeHttp::refusal(429, 'rate_limit_exceeded'));
+            self::thrownBy(fn () => $call($this->clientWith($http)->with(timeout: 5, maxRetries: 1)));
+
+            self::assertSame([5.0, 5.0], array_map(static fn ($request): float => $request->timeout, $http->requests), $name);
+        }
+    }
+
     public function test_no_way_of_writing_a_client_down_shows_the_key(): void
     {
         $client = $this->clientOf(['body' => '{"id":"x"}']);

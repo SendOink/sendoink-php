@@ -575,6 +575,16 @@ final class ReadmeTest extends TestCase
     }
 
     /**
+     * A test key goes where every other does: in a variable of its own, no client would ever find it.
+     */
+    public function test_the_environment_has_the_same_names_all_over_the_page(): void
+    {
+        preg_match_all('/\bSENDOINK_\w+/', self::readme(), $names);
+
+        self::assertEqualsCanonicalizing(['SENDOINK_API_KEY', 'SENDOINK_WEBHOOK_SECRET'], array_values(array_unique($names[0])));
+    }
+
+    /**
      * Nobody runs the examples of Laravel. One without its imports binds a class that is not there, and no error says so.
      */
     public function test_the_examples_of_laravel_import_every_class_they_name_and_give_the_route_the_address_the_page_says(): void
