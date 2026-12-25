@@ -12,7 +12,7 @@ use SendOink\Internal\Path;
 use SendOink\Internal\Transport;
 
 /**
- * Your team's API keys.
+ * Your team's live API keys. Test keys are not among them: they are made and revoked in the dashboard, under Sandbox.
  *
  * `token_start` has the first characters of a key, to tell keys apart. A key whose `permission` is `setup` belongs to an AI
  * agent that is setting SendOink up for your team, and works for an hour.
@@ -45,7 +45,7 @@ final class ApiKeys
     public function __construct(private readonly Transport $transport) {}
 
     /**
-     * Lists the active keys, newest first, a page at a time. The keys themselves are never in it.
+     * Lists the active live keys, newest first, a page at a time. The keys themselves are never in it.
      *
      * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
      * @param  ?string  $after  The id of the last item of a page, to get the page after it.
@@ -61,8 +61,8 @@ final class ApiKeys
     }
 
     /**
-     * Gives you every active key, newest first, and requests each page only when you get to it. `$limit` is how many a page
-     * has, not how many you get in all.
+     * Gives you every active live key, newest first, and requests each page only when you get to it. `$limit` is how many a
+     * page has, not how many you get in all.
      *
      * @return \Generator<int, ApiKey, void, void>
      *

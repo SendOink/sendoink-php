@@ -11,8 +11,8 @@ namespace SendOink\Http;
 final class NoAnswer extends \RuntimeException
 {
     /**
-     * @param  string  $reason  What went wrong, in a few words. It becomes part of the exception's message, and only the API
-     *                          key is taken out of it.
+     * @param  string  $reason  What went wrong, in a few words. Unless `$tookTooLong` is `true`, it becomes part of the
+     *                          exception's message, and only the API key is taken out of it.
      * @param  bool  $tookTooLong  Whether the request ran out of time.
      * @param  bool  $neverLeft  Whether not one byte of the request was sent, so the API cannot have done it. Say `true`
      *                           only if you are certain: the library then tries again even a call that is not safe to run
