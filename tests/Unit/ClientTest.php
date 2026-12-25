@@ -66,7 +66,7 @@ final class ClientTest extends TestCase
         $exception = self::thrownBy(fn () => new SendOink);
 
         self::assertInstanceOf(InvalidCallException::class, $exception);
-        self::assertSame('There is no API key. Pass it to new SendOink(), or set SENDOINK_API_KEY. Keys are made in the dashboard, under API keys.', $exception->getMessage());
+        self::assertSame('There is no API key. Pass it to new SendOink(), or set SENDOINK_API_KEY. Keys are made in the dashboard: a live one under API keys, a test one under Sandbox.', $exception->getMessage());
     }
 
     public function test_a_key_that_would_write_headers_of_its_own_is_refused_and_not_repeated(): void

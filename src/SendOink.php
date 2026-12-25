@@ -127,7 +127,7 @@ final class SendOink
         $key = trim($apiKey);
 
         if ($key === '') {
-            throw self::misconfigured('There is no API key. Pass it to new SendOink(), or set SENDOINK_API_KEY. Keys are made in the dashboard, under API keys.');
+            throw self::misconfigured('There is no API key. Pass it to new SendOink(), or set SENDOINK_API_KEY. Keys are made in the dashboard: a live one under API keys, a test one under Sandbox.');
         }
 
         // With a line break in it, it would write headers of its own.
