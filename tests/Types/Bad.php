@@ -31,13 +31,30 @@ $sendoink->sandbox->emails->clear('id'); // refused: it deletes them all, whatev
 $sendoink->requests; // refused: a resource there is not
 echo $sendoink->emails->get('id')['html']; // refused: the API never says what an email says
 echo $sendoink->emails->get('id')['test']; // refused: only a test email has it
+$email = $sendoink->emails->get('id');
+echo array_key_exists('test', $email) && $email['test'] !== true; // refused: where it is, it is true
 echo $sendoink->webhooks->list()['data'][0]['signing_secret']; // refused: lists have no secrets
 echo $sendoink->sandbox->emails->list()['data'][0]['text']; // refused: lists do not say what an email says
 echo $sendoink->sandbox->emails->get('id')['test'] === false; // refused: there it is always true
+echo $sendoink->sandbox->emails->get('id')['id'] ?? ''; // refused: it is never null
+echo $sendoink->sandbox->emails->clear()['deleted'] === '3'; // refused: how many there were is a number
 echo $sendoink->domains->list()['has_more']; // refused: not a list in pages
 echo $sendoink->apiKeys->list(limit: 'ten')['has_more']; // refused: a limit that is a text
 echo strlen($sendoink->inboxes->messages->get('a', 'b')['text']); // refused: it may be null
+echo $sendoink->inboxes->messages->get('a', 'b')['is_parsed'] ?? ''; // refused: it is never null
+echo $sendoink->inboxes->messages->get('a', 'b')['is_truncated'] ?? ''; // refused: nor is this
+echo $sendoink->inboxes->messages->get('a', 'b')['attachment_count'] === '1'; // refused: a number
+echo implode(array_map(fn ($message) => $message['is_parsed'] ?? '', $sendoink->inboxes->messages->list('a')['data'])); // refused: in a list neither
+echo $sendoink->webhooks->replay('id')['replayed'] === '2'; // refused: a number
 $sendoink->emails = $sendoink->emails; // refused: read only
+$sendoink->sandbox = $sendoink->sandbox; // refused: read only
+$sendoink->sandbox->emails = $sendoink->sandbox->emails; // refused: read only
 Webhook::verify('x', 'x', 'x'); // refused: headers that are a text
 echo Webhook::verify('x', [], 'x')['data']['bounce']; // refused: not every event has it
 echo Webhook::verify('x', [], 'x')['data']['is_truncated']; // refused: only an event that was cut has it
+// In whatever event it is: were a single one to have a false or a null there, PHPStan would find nothing wrong here.
+$data = Webhook::verify('x', [], 'x')['data'];
+echo array_key_exists('is_truncated', $data) && $data['is_truncated'] !== true; // refused: where it is, it is true
+echo array_key_exists('test', $data) && $data['test'] !== true; // refused: where it is, it is true
+$event = Webhook::verify('x', [], 'x');
+echo $event['type'] === 'email.received' ? $event['data']['is_parsed'] ?? '' : ''; // refused: it is never null

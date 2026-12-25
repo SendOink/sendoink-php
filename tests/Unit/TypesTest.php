@@ -41,6 +41,9 @@ final class TypesTest extends TestCase
         'template_id' => null, 'scheduled_at' => null, 'sent_at' => null, 'text' => null, 'html' => null,
     ];
 
+    /** And what a list leaves out. */
+    private const CONTENT = ['text' => '', 'html' => '', 'is_truncated' => '', 'attachments' => '', 'events' => ''];
+
     public function test_phpstan_refuses_each_line_that_is_wrong_and_no_other(): void
     {
         $root = dirname(__DIR__, 2);
@@ -96,22 +99,47 @@ final class TypesTest extends TestCase
     #[DataProvider('answers')]
     public function test_an_answer_that_is_not_what_its_type_says_is_noticed(array $changes, array $differences): void
     {
-        $answer = array_filter([...self::TEST_EMAIL, ...$changes], static fn (mixed $value): bool => $value !== 'left out');
-        $emails = (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, $answer)))))->sandbox->emails;
-
-        self::assertSame($differences, self::noticed(fn () => $emails->get(self::ID)));
+        self::assertSame($differences, $this->read($changes + self::TEST_EMAIL));
     }
 
     public function test_so_is_one_among_the_items_of_every_page(): void
     {
-        // Lists have all but what is in an email.
-        $email = array_diff_key(self::TEST_EMAIL, array_flip(['text', 'html', 'is_truncated', 'attachments', 'events']));
-        $listed = fn (array ...$items): array => self::noticed(fn () => iterator_to_array(
-            (new Typed($this->clientWith(new FakeHttp(FakeHttp::answer(200, ['data' => $items, 'has_more' => false])))))->sandbox->emails->listAll(),
-        ));
+        self::assertSame([], $this->listed(self::TEST_EMAIL, self::LEAST + self::TEST_EMAIL));
+        self::assertSame(['answer.status is "lost"', 'answer.test is false'], $this->listed(self::TEST_EMAIL, ['status' => 'lost', 'test' => false] + self::TEST_EMAIL));
+    }
 
-        self::assertSame([], $listed($email, array_intersect_key(self::LEAST, $email) + $email));
-        self::assertSame(['answer.status is "lost"', 'answer.test is false'], $listed($email, ['status' => 'lost', 'test' => false] + $email));
+    /**
+     * Each thing that a test email has, with a null in its place and then left out. With no id, it would be no answer at all.
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function holes(): iterable
+    {
+        foreach (array_diff_key(self::TEST_EMAIL, ['id' => '']) as $field => $value) {
+            yield "{$field} is null" => [[$field => null]];
+            yield "{$field} is left out" => [[$field => 'left out']];
+
+            foreach (is_array($value) && is_array($value[0]) ? $value[0] : [] as $inside => $_) {
+                yield "{$field}.{$inside} is null" => [[$field => [[$inside => null] + $value[0]]]];
+                yield "{$field}.{$inside} is left out" => [[$field => [array_diff_key($value[0], [$inside => ''])]]];
+            }
+        }
+    }
+
+    /**
+     * Were a type to allow any other, everybody would have to look for a null that never comes, or for a field that is always
+     * there.
+     *
+     * @param  array<string, mixed>  $hole
+     */
+    #[DataProvider('holes')]
+    public function test_a_test_email_has_no_other_holes_than_these(array $hole): void
+    {
+        $may = ['template_id is null', 'scheduled_at is null', 'sent_at is null', 'text is null', 'html is null', 'attachments.content_id is null'];
+        $noticed = in_array($this->dataName(), $may, true) ? 0 : 1;
+
+        self::assertCount($noticed, $this->read($hole + self::TEST_EMAIL));
+        self::assertCount(array_diff_key($hole, self::CONTENT) === [] ? 0 : $noticed, $this->listed($hole + self::TEST_EMAIL));
     }
 
     public function test_a_field_that_may_be_left_out_is_compared_when_it_is_there(): void
@@ -123,6 +151,38 @@ final class TypesTest extends TestCase
         self::assertSame([], $sent([]));
         self::assertSame([], $sent(['scheduled_at' => '2026-12-24T20:00:00Z']));
         self::assertSame(['answer.scheduled_at is null'], $sent(['scheduled_at' => null]));
+    }
+
+    /**
+     * @param  array<string, mixed>  $email
+     * @return list<string> Where one read by itself is not what its type says.
+     */
+    private function read(array $email): array
+    {
+        $answer = FakeHttp::answer(200, self::whatIsIn($email));
+
+        return self::noticed(fn () => (new Typed($this->clientWith(new FakeHttp($answer))))->sandbox->emails->get(self::ID));
+    }
+
+    /**
+     * @param  array<string, mixed>  ...$emails
+     * @return list<string> Where one of a list is not.
+     */
+    private function listed(array ...$emails): array
+    {
+        $items = array_map(static fn (array $email): array => array_diff_key(self::whatIsIn($email), self::CONTENT), $emails);
+        $answer = FakeHttp::answer(200, ['data' => $items, 'has_more' => false]);
+
+        return self::noticed(fn () => iterator_to_array((new Typed($this->clientWith(new FakeHttp($answer))))->sandbox->emails->listAll()));
+    }
+
+    /**
+     * @param  array<string, mixed>  $email
+     * @return array<string, mixed>
+     */
+    private static function whatIsIn(array $email): array
+    {
+        return array_filter($email, static fn (mixed $value): bool => $value !== 'left out');
     }
 
     /**
