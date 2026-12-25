@@ -79,7 +79,8 @@ final class SandboxEmails
      * @param  ?string  $to  Only those sent to this address, in `to`, `cc` or `bcc`.
      * @param  ?string  $subject  Only those with this text in the subject, in upper or lower case.
      * @param  \DateTimeInterface|string|null  $since  Only those that came at this time or later: a `DateTimeInterface`, or
-     *                                                 a string such as `2026-12-24T19:00:00Z`, with its time zone.
+     *                                                 a string with its time zone, such as `2026-12-24T19:00:00Z`. With a
+     *                                                 string that has none, the call throws `validation_error`.
      * @param  ?int  $limit  How many a page has, from 1 to 100. 50 when null.
      * @param  ?string  $after  The id of the last item of a page, to get the page after it.
      * @return array{data: list<TestEmail>, has_more: bool}
@@ -168,7 +169,7 @@ final class SandboxEmails
     }
 
     /**
-     * Deletes every test email of your team for good, and returns how many there were.
+     * Deletes every test email of your team for good. `deleted` is how many there were.
      *
      * @return array{deleted: int}
      *

@@ -377,6 +377,10 @@ final class LiveTest extends TestCase
             self::assertSame(['data' => [], 'has_more' => false], $emails->list(...[...$wanted, ...$other]));
         }
 
+        // Without its zone, nobody can tell which moment it is.
+        $refused = self::thrownBy(fn () => $emails->list(since: $before->format('Y-m-d\TH:i:s')));
+        self::assertSame([ErrorCode::VALIDATION_ERROR, ['since']], [$refused->errorCode, array_keys($refused->fields)]);
+
         $found = $emails->list(to: $address)['data'][0];
         self::assertSame(['Acme <hello@not-verified.example>', ['ana@example.com', $address], 'delivered', true], [$found['from'], $found['to'], $found['status'], $found['test']]);
         // A test key reads its emails where a live one reads those that it sent, and a key with full access reads them here too.
