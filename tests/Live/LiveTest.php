@@ -207,7 +207,6 @@ final class LiveTest extends TestCase
         foreach ([
             [ErrorCode::INSUFFICIENT_PERMISSIONS, 403, fn () => $this->sender->emails->get(self::ID)],
             [ErrorCode::NOT_FOUND, 404, fn () => $this->sendoink->emails->get(self::ID)],
-            [ErrorCode::NOT_FOUND, 404, fn () => $this->sendoink->emails->get('../domains')],
             [ErrorCode::INVALID_API_KEY, 401, fn () => $wrongKey->domains->list()],
             [ErrorCode::VALIDATION_ERROR, 422, fn () => $this->sendoink->webhooks->create(['endpoint' => 'http://127.0.0.1', 'events' => ['email.sent']])],
             [ErrorCode::VALIDATION_ERROR, 422, fn () => $this->sendoink->apiKeys->list(limit: 101)],
@@ -272,7 +271,8 @@ final class LiveTest extends TestCase
     public function test_suppressions_by_id_and_by_address(): void
     {
         $suppressions = $this->sendoink->suppressions;
-        $address = "leo+{$this->unique}@example.com";
+        // With a slash, which an address may have and an id may not.
+        $address = "leo/a+{$this->unique}@example.com";
         $added = $suppressions->create(['email' => $address]);
         self::assertSame([$address, 'manual'], [$added['email'], $added['origin']]);
         self::assertSame($added, $suppressions->create(['email' => strtoupper($address)]));

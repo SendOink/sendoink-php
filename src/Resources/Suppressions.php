@@ -84,7 +84,7 @@ final class Suppressions
     public function get(string $emailOrId): array
     {
         /** @var Suppression */
-        return $this->transport->request('GET', Path::to('/suppressions/%s', $emailOrId), Answer::Item, true);
+        return $this->transport->request('GET', Path::withEmailOrId('/suppressions/%s', $emailOrId), Answer::Item, true);
     }
 
     /**
@@ -98,6 +98,6 @@ final class Suppressions
     public function delete(string $emailOrId): array
     {
         /** @var array{id: string, deleted: true} */
-        return $this->transport->request('DELETE', Path::to('/suppressions/%s', $emailOrId), Answer::Item, true);
+        return $this->transport->request('DELETE', Path::withEmailOrId('/suppressions/%s', $emailOrId), Answer::Item, true);
     }
 }

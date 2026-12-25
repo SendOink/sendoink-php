@@ -62,7 +62,7 @@ final class RequestsTest extends TestCase
         yield 'suppressions->listAll' => [fn (SendOink $s) => iterator_to_array($s->suppressions->listAll(origin: 'manual')), 'GET /suppressions?origin=manual', null, self::PAGE];
         yield 'suppressions->create' => [fn (SendOink $s) => $s->suppressions->create(['email' => 'leo@example.com']), 'POST /suppressions', '{"email":"leo@example.com"}', self::ITEM];
         yield 'suppressions->get' => [fn (SendOink $s) => $s->suppressions->get('leo+a/b?c#d@example.com'), 'GET /suppressions/leo%2Ba%2Fb%3Fc%23d%40example.com', null, self::ITEM];
-        yield 'suppressions->delete' => [fn (SendOink $s) => $s->suppressions->delete('leo@example.com'), 'DELETE /suppressions/leo%40example.com', null, self::ITEM];
+        yield 'suppressions->delete' => [fn (SendOink $s) => $s->suppressions->delete('leo/a@example.com'), 'DELETE /suppressions/leo%2Fa%40example.com', null, self::ITEM];
 
         yield 'templates->list' => [fn (SendOink $s) => $s->templates->list(), 'GET /templates', null, self::PAGE];
         yield 'templates->listAll' => [fn (SendOink $s) => iterator_to_array($s->templates->listAll(after: self::ID)), 'GET /templates?after='.self::ID, null, self::PAGE];

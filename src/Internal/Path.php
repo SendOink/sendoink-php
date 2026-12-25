@@ -15,8 +15,10 @@ use SendOink\Exceptions\InvalidCallException;
 final class Path
 {
     /**
-     * A path with each value in it encoded, so that an id can only be an id. `..` is refused: encoded it is still `..`, and
-     * the address would lead to something else (deleting the message ".." of an inbox would delete the inbox).
+     * A path with each value in it encoded, so that an id can only be an id. Two are refused, since they would lead to
+     * something else all the same: `..`, which is still `..` once it is encoded (deleting the message ".." of an inbox would
+     * delete the inbox), and one with a slash, which the API decodes before it looks for the route (the email
+     * "<id>/attachments/0" would be whatever a stranger wrote in that file).
      *
      * @param  string  $pattern  With %s where each value goes.
      * @param  string|int  ...$values  Ids, and the index of an attachment, which is a number.
@@ -24,6 +26,16 @@ final class Path
     public static function to(string $pattern, string|int ...$values): string
     {
         return sprintf($pattern, ...array_map(self::segment(...), $values));
+    }
+
+    /**
+     * A path with an email address in it, or an id. An address may have a slash, and the API takes one in this place.
+     *
+     * @param  string  $pattern  With %s where it goes.
+     */
+    public static function withEmailOrId(string $pattern, string $emailOrId): string
+    {
+        return sprintf($pattern, self::encoded($emailOrId));
     }
 
     /**
@@ -47,6 +59,11 @@ final class Path
             return $value >= 0 ? (string) $value : throw self::refused('an index, 0 or more', $value);
         }
 
+        return str_contains($value, '/') ? throw self::refused('an id', $value) : self::encoded($value);
+    }
+
+    private static function encoded(string $value): string
+    {
         return in_array($value, ['', '.', '..'], true) ? throw self::refused('an id', $value) : rawurlencode($value);
     }
 

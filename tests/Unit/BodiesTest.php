@@ -336,6 +336,10 @@ final class BodiesTest extends TestCase
         yield 'nothing' => [''];
         yield 'here' => ['.'];
         yield 'one up' => ['..'];
+        yield 'a slash' => ['/'];
+        yield 'one up and down again' => ['../domains'];
+        // The API reads %2F as a slash: this would be a file that a stranger wrote, in the place of the email it came with.
+        yield 'something inside it' => [self::ID.'/attachments/0'];
     }
 
     #[DataProvider('hostileIds')]
@@ -343,6 +347,8 @@ final class BodiesTest extends TestCase
     {
         $http = new FakeHttp(FakeHttp::answer(200, ['id' => 'x', 'data' => [], 'has_more' => false]));
         $client = $this->clientWith($http);
+        // An email address may have a slash in it.
+        $names = ['id', 'inboxId', 'messageId', 'idOrAlias', ...(str_contains($id, '/') ? [] : ['emailOrId'])];
 
         foreach (RequestsTest::calls() as $name => [, $line]) {
             // By reflection, every method that takes an id, with this one in each place.
@@ -352,7 +358,7 @@ final class BodiesTest extends TestCase
             $parameters = (new \ReflectionMethod($resource, $method))->getParameters();
 
             foreach ($parameters as $place => $parameter) {
-                if (preg_match('/^(id|inboxId|messageId|emailOrId|idOrAlias)$/', $parameter->getName()) !== 1) {
+                if (! in_array($parameter->getName(), $names, true)) {
                     continue;
                 }
 
@@ -375,12 +381,12 @@ final class BodiesTest extends TestCase
         $http = new FakeHttp(FakeHttp::answer(200, ['id' => 'x']));
         $client = $this->clientWith($http);
 
-        foreach (['../api-keys', 'a/b', 'a?limit=1', 'a#b', 'a b', "a\r\nX-Evil: 1", 'a%2fb', 'é', '%s', "\0", '...'] as $id) {
+        foreach (['a?limit=1', 'a#b', 'a b', "a\r\nX-Evil: 1", 'a%2fb', 'é', '%s', "\0", '...'] as $id) {
             $client->emails->get($id);
         }
 
         self::assertSame(
-            ['..%2Fapi-keys', 'a%2Fb', 'a%3Flimit%3D1', 'a%23b', 'a%20b', 'a%0D%0AX-Evil%3A%201', 'a%252fb', '%C3%A9', '%25s', '%00', '...'],
+            ['a%3Flimit%3D1', 'a%23b', 'a%20b', 'a%0D%0AX-Evil%3A%201', 'a%252fb', '%C3%A9', '%25s', '%00', '...'],
             array_map(static fn ($request): string => substr($request->url, strlen('https://api.sendoink.com/emails/')), $http->requests),
         );
     }
