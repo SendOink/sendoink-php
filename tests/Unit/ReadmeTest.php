@@ -153,7 +153,7 @@ final class ReadmeTest extends TestCase
         ob_start();
 
         try {
-            self::evaluate($code, $variables);
+            $this->evaluate($code, $variables);
         } finally {
             $written = str_replace(PHP_EOL, "\n", (string) ob_get_clean());
             chdir(dirname(__DIR__, 2));
@@ -192,7 +192,7 @@ final class ReadmeTest extends TestCase
         ob_start();
 
         try {
-            self::evaluate($code, ['http' => $http]);
+            $this->evaluate($code, ['http' => $http]);
         } finally {
             $printed = ob_get_clean();
             putenv('SENDOINK_API_KEY');
@@ -216,7 +216,7 @@ final class ReadmeTest extends TestCase
     {
         $client = $this->clientWith(new FakeHttp(FakeHttp::refusal(403, 'sending_paused')));
 
-        self::assertSame('sending_paused', self::thrownBy(fn () => self::evaluate(self::example('ErrorCode::VALIDATION_ERROR'), ['sendoink' => $client]))->errorCode);
+        self::assertSame('sending_paused', self::thrownBy(fn () => $this->evaluate(self::example('ErrorCode::VALIDATION_ERROR'), ['sendoink' => $client]))->errorCode);
 
         // Nor does one hide an error that is not the library's: it ends there, whatever was left to do.
         $other = new \LogicException('Not of the library.');
@@ -230,7 +230,7 @@ final class ReadmeTest extends TestCase
             $thrown = null;
 
             try {
-                self::evaluate(self::example($text), ['sendoink' => $this->clientWith($http)]);
+                $this->evaluate(self::example($text), ['sendoink' => $this->clientWith($http)]);
             } catch (\LogicException $thrown) {
             }
 
@@ -255,7 +255,7 @@ final class ReadmeTest extends TestCase
         $before = (string) ini_set('error_log', $log);
 
         try {
-            self::evaluate(self::example(self::INBOXES), ['sendoink' => $this->clientWith($http)]);
+            $this->evaluate(self::example(self::INBOXES), ['sendoink' => $this->clientWith($http)]);
             $logged = (string) preg_replace('/^\[[^\]]*\] /m', '', (string) file_get_contents($log));
         } finally {
             ini_set('error_log', $before);
@@ -350,7 +350,7 @@ final class ReadmeTest extends TestCase
             // Never at the same minute: each run is up to nine minutes further from the last than a day.
             Clock::$time = $start + $day * self::DAY + $day * 7 % 10 * 60;
             $api->pages = 0;
-            self::evaluate($code, ['sendoink' => $client]);
+            $this->evaluate($code, ['sendoink' => $client]);
             self::assertLessThanOrEqual(4, $api->pages, "Day {$day}: it goes on past what is old.");
         }
 
@@ -372,7 +372,7 @@ final class ReadmeTest extends TestCase
         $nothing = FakeHttp::answer(200, ['data' => [], 'has_more' => false]);
         $http = new FakeHttp(...[...array_fill(0, $seconds, $nothing), ...self::sandboxWith('Welcome to Acme.')]);
         $app = self::app();
-        self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith($http), 'app' => $app]);
+        $this->evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith($http), 'app' => $app]);
 
         $list = 'https://api.sendoink.com/sandbox/emails';
         self::assertSame(
@@ -383,23 +383,19 @@ final class ReadmeTest extends TestCase
     }
 
     /**
-     * With no email, or with another, the test that somebody copies from here has to fail.
+     * With no email, or with another, the test that somebody copies from here has to fail, and to say why.
      */
     public function test_the_sandbox_example_gives_up_after_ten_seconds(): void
     {
         $http = new FakeHttp(FakeHttp::answer(200, ['data' => [], 'has_more' => false]));
         $failure = null;
-        // PHP warns first that the list has nothing in it.
-        set_error_handler(static fn (): bool => true, E_WARNING);
 
         try {
-            self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith($http), 'app' => self::app()]);
-        } catch (\TypeError $failure) {
-        } finally {
-            restore_error_handler();
+            $this->evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith($http), 'app' => self::app()]);
+        } catch (ExpectationFailedException $failure) {
         }
 
-        self::assertNotNull($failure);
+        self::assertStringStartsWith("No email came in ten seconds.\n", (string) $failure?->getMessage());
         self::assertCount(11, $http->requests);
         self::assertSame(10.0, Clock::$slept);
     }
@@ -409,9 +405,14 @@ final class ReadmeTest extends TestCase
     #[TestWith([null])]
     public function test_the_sandbox_example_fails_when_the_email_says_something_else(?string $text): void
     {
-        $this->expectException(ExpectationFailedException::class);
+        $code = self::example(self::SANDBOX);
+        // PHP passes over assert() where php.ini says so, as the one for production does: the test would pass with any email.
+        self::assertStringNotContainsString("\nassert(", $code);
 
-        self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith(new FakeHttp(...self::sandboxWith($text))), 'app' => self::app()]);
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage(' contains "Welcome"');
+
+        $this->evaluate($code, ['sendoink' => $this->clientWith(new FakeHttp(...self::sandboxWith($text))), 'app' => self::app()]);
     }
 
     public function test_the_sandbox_example_has_a_new_address_each_time(): void
@@ -419,7 +420,7 @@ final class ReadmeTest extends TestCase
         $app = self::app();
 
         for ($run = 0; $run < 3; $run++) {
-            self::evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith(new FakeHttp(...self::sandboxWith('Welcome'))), 'app' => $app]);
+            $this->evaluate(self::example(self::SANDBOX), ['sendoink' => $this->clientWith(new FakeHttp(...self::sandboxWith('Welcome'))), 'app' => $app]);
         }
 
         self::assertCount(3, array_unique($app->signedUp));
@@ -511,7 +512,9 @@ final class ReadmeTest extends TestCase
                     $before = str_contains($code, '$sendoink = ') ? '' : '$sendoink = new \SendOink\SendOink;';
                     $before .= str_contains($code, '->send($email') && ! str_contains($code, '$email = ') ? "\$email = ['to' => 'leo@example.com'];" : '';
                     $before .= str_contains($code, '$app->') ? '$app = new class { public function signUp(string $address): void {} };' : '';
-                    file_put_contents("{$folder}/{$index}.php", "<?php\n{$before}\n{$code}");
+                    // One with PHPUnit's assertions is a piece of a test, and is read inside one.
+                    [$start, $end] = str_contains($code, '$this->assert') ? ['final class SignUpTest extends \PHPUnit\Framework\TestCase { public function test_it(): void {', '} }'] : ['', ''];
+                    file_put_contents("{$folder}/{$index}.php", "<?php\n{$start}{$before}\n{$code}{$end}");
                 }
             }
 
@@ -871,14 +874,14 @@ final class ReadmeTest extends TestCase
     }
 
     /**
-     * Runs an example in a namespace whose time() is the tests' clock. PHP skips assert() where php.ini says so, as it does in
-     * production, so here it is PHPUnit's.
+     * Runs an example in a namespace whose time() is the tests' clock, as a part of this test. PHP skips assert() where php.ini
+     * says so, as it does in production, so here it is PHPUnit's.
      *
      * @param  array<string, mixed>  $variables
      */
-    private static function evaluate(string $code, array $variables): void
+    private function evaluate(string $code, array $variables): void
     {
-        (static function () use ($code, $variables): void {
+        (function () use ($code, $variables): void {
             extract($variables);
             eval("namespace SendOink\\Tests\\Example;\n".str_replace(
                 ['new DateTimeImmutable', ' PHP_EOL', "\nassert("],

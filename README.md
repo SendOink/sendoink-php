@@ -443,8 +443,9 @@ while (! ($found = $sendoink->sandbox->emails->list(to: $address)['data']) && ti
     sleep(1);
 }
 
+$this->assertNotEmpty($found, 'No email came in ten seconds.');
 $email = $sendoink->sandbox->emails->get($found[0]['id']);
-assert(str_contains($email['text'] ?? '', 'Welcome'));
+$this->assertStringContainsString('Welcome', $email['text'] ?? '');
 ```
 
 With a new address each time, a test never finds the email of an earlier run, or of another test that runs at the same

@@ -420,7 +420,6 @@ final class LiveTest extends TestCase
         $email = [];
         eval($example[1]);
 
-        // Whatever php.ini makes of the assert() that the example ends with.
         self::assertStringContainsString('Welcome to Acme', $email['text'] ?? '');
     }
 
