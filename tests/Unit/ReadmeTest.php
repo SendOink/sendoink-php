@@ -632,6 +632,8 @@ final class ReadmeTest extends TestCase
         // And of a test key. The live tests ask the API for all the rest, and are refused.
         [$allowed, $of, $whole] = self::said('/ A test key can use only (.*?) of `(\w+)`, and `([\w>-]+)`\. /');
         self::assertSame([['send', 'batch', 'get'], 'emails', 'sandbox->emails'], [self::inCode($allowed), $of, $whole]);
+        // Which the page says too where get() comes first.
+        self::said('/ `get\(\)` tells you where the email stands, and needs a key with full access, or a test key for a test email\. /');
     }
 
     public function test_the_table_of_options_has_every_one_there_is_and_the_default_it_has(): void

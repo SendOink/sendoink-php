@@ -111,8 +111,8 @@ $sendoink->emails->cancel($email['id']);
 echo $sendoink->emails->get($email['id'])['status'];
 ```
 
-Accepted does not mean delivered. `get()` tells you where the email stands, and needs a key with full access.
-[Webhooks](#webhooks) tell you as it happens.
+Accepted does not mean delivered. `get()` tells you where the email stands, and needs a key with full access, or a test
+key for a test email. [Webhooks](#webhooks) tell you as it happens.
 
 ## Laravel
 
