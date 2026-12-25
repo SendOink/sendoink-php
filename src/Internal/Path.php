@@ -19,6 +19,7 @@ final class Path
      * the address would lead to something else (deleting the message ".." of an inbox would delete the inbox).
      *
      * @param  string  $pattern  With %s where each value goes.
+     * @param  string|int  ...$values  Ids, and the index of an attachment, which is a number.
      */
     public static function to(string $pattern, string|int ...$values): string
     {
@@ -42,10 +43,15 @@ final class Path
 
     private static function segment(string|int $value): string
     {
-        if (is_int($value) ? $value < 0 : in_array($value, ['', '.', '..'], true)) {
-            throw new InvalidCallException(ErrorCode::INVALID_REQUEST, "Expected an id, but got \"{$value}\".");
+        if (is_int($value)) {
+            return $value >= 0 ? (string) $value : throw self::refused('an index, 0 or more', $value);
         }
 
-        return rawurlencode((string) $value);
+        return in_array($value, ['', '.', '..'], true) ? throw self::refused('an id', $value) : rawurlencode($value);
+    }
+
+    private static function refused(string $expected, string|int $value): InvalidCallException
+    {
+        return new InvalidCallException(ErrorCode::INVALID_REQUEST, "Expected {$expected}, but got \"{$value}\".");
     }
 }

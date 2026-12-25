@@ -383,8 +383,26 @@ final class BodiesTest extends TestCase
             ['..%2Fapi-keys', 'a%2Fb', 'a%3Flimit%3D1', 'a%23b', 'a%20b', 'a%0D%0AX-Evil%3A%201', 'a%252fb', '%C3%A9', '%25s', '%00', '...'],
             array_map(static fn ($request): string => substr($request->url, strlen('https://api.sendoink.com/emails/')), $http->requests),
         );
-        self::assertSame(ErrorCode::INVALID_REQUEST, self::thrownBy(fn () => $client->inboxes->messages->attachment(self::ID, self::ID, -1))->errorCode);
-        self::assertSame(ErrorCode::INVALID_REQUEST, self::thrownBy(fn () => $client->sandbox->emails->attachment(self::ID, -1))->errorCode);
+    }
+
+    public function test_an_index_is_a_number_from_0_and_no_id(): void
+    {
+        $http = new FakeHttp(FakeHttp::answer(200, 'bytes'));
+        $client = $this->clientWith($http);
+
+        foreach ([fn (int $index) => $client->inboxes->messages->attachment('a', 'b', $index), fn (int $index) => $client->sandbox->emails->attachment('a', $index)] as $download) {
+            foreach ([-1, PHP_INT_MIN] as $index) {
+                $exception = self::thrownBy(fn () => $download($index));
+                self::assertSame([ErrorCode::INVALID_REQUEST, "Expected an index, 0 or more, but got \"{$index}\"."], [$exception->errorCode, $exception->getMessage()]);
+            }
+
+            array_map($download, [0, 12]);
+        }
+
+        self::assertSame(
+            ['/inboxes/a/messages/b/attachments/0', '/inboxes/a/messages/b/attachments/12', '/sandbox/emails/a/attachments/0', '/sandbox/emails/a/attachments/12'],
+            array_map(static fn ($request): string => substr($request->url, strlen('https://api.sendoink.com')), $http->requests),
+        );
     }
 
     /**
